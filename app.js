@@ -35,6 +35,11 @@ const viewRefine = document.getElementById('view-refine');
 const aliasCountBadge = document.getElementById('alias-count-badge');
 
 // Composer elements
+const composerCardEl = document.querySelector('.composer');
+const composerHomeMarker = document.createComment('composer-home');
+if (composerCardEl && composerCardEl.parentNode) {
+  composerCardEl.parentNode.insertBefore(composerHomeMarker, composerCardEl);
+}
 const composerHeadingEl = document.getElementById('composer-heading');
 const cancelEditBtnEl = document.getElementById('cancel-edit-btn');
 const postTextEl = document.getElementById('post-text');
@@ -852,10 +857,45 @@ function renderAttached() {
   renderComposerMap();
 }
 
+function restoreComposerHome() {
+  if (composerCardEl && composerHomeMarker.parentNode) {
+    composerHomeMarker.parentNode.insertBefore(composerCardEl, composerHomeMarker.nextSibling);
+  }
+}
+
+function exitEditMode() {
+  editingPostId = null;
+  restoreComposerHome();
+  composerHeadingEl.textContent = 'New Post';
+  postBtnEl.textContent = 'Save Memory';
+  cancelEditBtnEl.hidden = true;
+  postTextEl.value = '';
+  linkSearchEl.value = '';
+  memoryDateEl.value = todayIsoDate();
+  memoryPlaceEl.value = '';
+  selectedPlaces = [];
+  renderPlaceChips();
+  attachedNodes = [];
+  pendingEdges = [];
+  dismissedProposedEdges = new Set();
+  pendingAliasMerges = [];
+  renderAttached();
+  renderPostHighlights();
+  renderComposerMap();
+  refreshSuggestions();
+  renderFeed(postsCache);
+}
+
 function renderFeed(posts) {
   postsCache = Array.isArray(posts) ? posts : [];
+  // Keep composer safe before clearing feedEl
+  restoreComposerHome();
   feedEl.innerHTML = '';
   for (const post of postsCache) {
+    if (editingPostId === post.id && composerCardEl) {
+      feedEl.appendChild(composerCardEl);
+      continue;
+    }
     const card = document.createElement('article');
     card.className = 'card';
 
@@ -925,12 +965,12 @@ function renderFeed(posts) {
       }));
       dismissedProposedEdges = new Set();
       pendingAliasMerges = [];
+      renderFeed(postsCache);
       renderAttached();
       renderPostHighlights();
       renderComposerMap();
       refreshSuggestions();
       postTextEl.focus();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
     const delBtn = document.createElement('button');
@@ -2329,6 +2369,7 @@ postBtnEl.addEventListener('click', async () => {
   }
 
   editingPostId = null;
+  restoreComposerHome();
   composerHeadingEl.textContent = 'New Post';
   postBtnEl.textContent = 'Save Memory';
   cancelEditBtnEl.hidden = true;
@@ -2416,26 +2457,7 @@ document.addEventListener('keydown', (e) => {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 });
 
-cancelEditBtnEl.addEventListener('click', () => {
-  editingPostId = null;
-  composerHeadingEl.textContent = 'New Post';
-  postBtnEl.textContent = 'Save Memory';
-  cancelEditBtnEl.hidden = true;
-  postTextEl.value = '';
-  linkSearchEl.value = '';
-  memoryDateEl.value = todayIsoDate();
-  memoryPlaceEl.value = '';
-  selectedPlaces = [];
-  renderPlaceChips();
-  attachedNodes = [];
-  pendingEdges = [];
-  dismissedProposedEdges = new Set();
-  pendingAliasMerges = [];
-  renderAttached();
-  renderPostHighlights();
-  renderComposerMap();
-  refreshSuggestions();
-});
+cancelEditBtnEl.addEventListener('click', exitEditMode);
 
 placeFieldEl.addEventListener('click', () => memoryPlaceEl.focus());
 
