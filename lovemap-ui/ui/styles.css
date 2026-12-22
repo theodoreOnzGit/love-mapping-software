@@ -330,6 +330,13 @@ input[type="text"]:focus {
   color: transparent;
 }
 
+.hl-connector {
+  background: rgba(131, 165, 152, 0.22);
+  border-bottom: 1.5px solid #83a598;
+  border-radius: 3px;
+  color: transparent;
+}
+
 .composer-map-wrap {
   margin: 0.75rem 0;
   padding: 0.65rem 0.75rem;

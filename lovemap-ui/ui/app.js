@@ -85,6 +85,26 @@ const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
 const EDGE_KINDS = ['relates_to', 'caused_by', 'supported_by', 'solved_by'];
+const BUILTIN_CONNECTOR_CUES = [
+  'relates to',
+  'caused by',
+  'supported by',
+  'solved by',
+  'because',
+  'due to',
+  'caused',
+  'helped',
+  'supported',
+  'encouraged',
+  'blessed',
+  'solved',
+  'fixed',
+  'resolved',
+  'healed',
+  'after',
+  'before',
+  'during',
+];
 
 let nodesCache = [];
 let commonWordsCache = [];
@@ -405,6 +425,7 @@ async function apiAddCustomConnector(phrase, kind) {
   if (ok) {
     await apiListCustomConnectors();
     renderDictionaryLists();
+    renderPostHighlights();
   }
   return ok;
 }
@@ -1223,6 +1244,26 @@ function renderPostHighlights() {
       const overlaps = spans.some((s) => start < s.end && end > s.start);
       if (!overlaps) {
         spans.push({ start, end, cls: 'hl-known' });
+      }
+    }
+  }
+
+  // 3. Built-in & custom connectors (longest first)
+  const connectorTerms = [
+    ...customConnectorsCache.map((c) => c.phrase),
+    ...BUILTIN_CONNECTOR_CUES,
+  ]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+
+  for (const phrase of connectorTerms) {
+    const re = new RegExp(`(^|[^a-zA-Z0-9_#])(${escapeRegExp(phrase)})(?=$|[^a-zA-Z0-9_])`, 'gi');
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index + m[1].length;
+      const end = start + m[2].length;
+      const overlaps = spans.some((s) => start < s.end && end > s.start);
+      if (!overlaps) {
+        spans.push({ start, end, cls: 'hl-connector' });
       }
     }
   }
