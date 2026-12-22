@@ -1444,14 +1444,22 @@ function setNodeFeedback(feedbackEl, message, isHint = false) {
   feedbackEl.textContent = message;
 }
 
-async function mergeNodeAsAlias(sourceNode, targetNodeId) {
-  if (!sourceNode || sourceNode.id === targetNodeId) return false;
-  const phrases = [sourceNode.title, ...(sourceNode.aliases || [])];
+async function mergeNodeAsAlias(nodeA, nodeBId) {
+  if (!nodeA || nodeA.id === nodeBId) return false;
+  const nodeB = nodeById(nodeBId);
+  if (!nodeB) return false;
+
+  // Older node (earlier in nodesCache) takes precedence
+  const idxA = nodesCache.findIndex((n) => n.id === nodeA.id);
+  const idxB = nodesCache.findIndex((n) => n.id === nodeB.id);
+  const [winner, loser] = idxA !== -1 && idxA < idxB ? [nodeA, nodeB] : [nodeB, nodeA];
+
+  const phrases = [loser.title, ...(loser.aliases || [])];
   for (const p of phrases) {
-    await apiAddAlias(targetNodeId, p);
+    await apiAddAlias(winner.id, p);
   }
-  await apiRemoveNode(sourceNode.id);
-  return true;
+  await apiRemoveNode(loser.id);
+  return winner;
 }
 
 function showCollisionHint(feedbackEl, owner, targetNode, term, onMove) {
@@ -1552,7 +1560,32 @@ function renderRefineList() {
     header.className = 'node-card-header';
     const title = document.createElement('h3');
     title.className = 'node-title';
+    title.title = 'Click to rename node title';
+    title.style.cursor = 'text';
     title.textContent = node.title;
+    title.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'alias-edit-input';
+      input.value = node.title;
+      const commit = async () => {
+        const next = input.value.trim();
+        if (next && next !== node.title) {
+          await apiUpdateNode(node.id, next, node.summary || '');
+          showToast(`Renamed "${node.title}" → "${next}"`);
+        } else {
+          renderRefineList();
+        }
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        else if (e.key === 'Escape') renderRefineList();
+      });
+      input.addEventListener('blur', commit);
+      title.replaceWith(input);
+      input.focus();
+      input.select();
+    });
     const idBadge = document.createElement('span');
     idBadge.className = 'node-id';
     idBadge.textContent = node.id;
@@ -1791,9 +1824,9 @@ function renderRefineList() {
       const owner = findAliasOwner(val, node.id);
       if (owner) {
         if (owner.matchedOn === 'title') {
-          await mergeNodeAsAlias(owner.node, node.id);
+          const winner = await mergeNodeAsAlias(owner.node, node.id);
           setNodeFeedback(feedback, '');
-          showToast(`Merged "${owner.node.title}" as alias of ${node.title}`);
+          showToast(`Merged into "${winner ? winner.title : node.title}"`);
           return;
         }
         showCollisionHint(feedback, owner, node, val, async (own, target, term) => {
