@@ -6,6 +6,7 @@ const STORAGE_POSTS_KEY = 'lovemap_demo_posts_v1';
 const STORAGE_COMMON_WORDS_KEY = 'lovemap_demo_common_words_v1';
 const STORAGE_CONNECTORS_KEY = 'lovemap_demo_connectors_v1';
 const STORAGE_PLACES_KEY = 'lovemap_places_v1';
+const STORAGE_PLACE_PHOTOS_KEY = 'lovemap_place_photos_v1';
 const MAX_SUGGESTIONS = 3;
 
 const DEFAULT_DEMO_NODES = [
@@ -541,8 +542,31 @@ function savePlaces() {
   } catch {}
 }
 
+function loadPlacePhotos() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_PLACE_PHOTOS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function savePlacePhoto(placeName, dataUrl) {
+  const key = String(placeName || '').trim().toLowerCase();
+  if (!key) return;
+  const photos = loadPlacePhotos();
+  if (dataUrl) {
+    photos[key] = dataUrl;
+  } else {
+    delete photos[key];
+  }
+  try {
+    localStorage.setItem(STORAGE_PLACE_PHOTOS_KEY, JSON.stringify(photos));
+  } catch {}
+}
+
 function renderPlacesList() {
   if (!glossaryPlacesListEl) return;
+  glossaryPlacesListEl.className = 'places-grid';
   if (glossaryCountPlacesEl) {
     glossaryCountPlacesEl.textContent = String(placesCache.length);
   }
@@ -560,9 +584,71 @@ function renderPlacesList() {
     return;
   }
 
+  const photos = loadPlacePhotos();
   for (const place of visible) {
-    const chip = document.createElement('span');
-    chip.className = 'alias-chip';
+    const card = document.createElement('div');
+    card.className = 'place-card';
+
+    const photoZone = document.createElement('div');
+    photoZone.className = 'profile-photo-zone';
+    photoZone.title = 'Drop a photo here or click to upload';
+
+    const savedPhoto = photos[place.toLowerCase()];
+    if (savedPhoto) {
+      const img = document.createElement('img');
+      img.className = 'profile-photo-img';
+      img.src = savedPhoto;
+      img.alt = `${place} photo`;
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'profile-photo-clear';
+      clearBtn.textContent = '×';
+      clearBtn.title = 'Remove photo';
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        savePlacePhoto(place, null);
+        renderPlacesList();
+      });
+      photoZone.append(img, clearBtn);
+    } else {
+      photoZone.textContent = 'Drop photo or click';
+    }
+
+    const photoInput = document.createElement('input');
+    photoInput.type = 'file';
+    photoInput.accept = 'image/*';
+    photoInput.hidden = true;
+    photoInput.addEventListener('change', () => {
+      const file = photoInput.files?.[0];
+      photoInput.value = '';
+      readImageFileAsDataUrl(file, (dataUrl) => {
+        savePlacePhoto(place, dataUrl);
+        renderPlacesList();
+        showToast(`Updated photo for "${place}"`);
+      });
+    });
+
+    photoZone.addEventListener('click', () => photoInput.click());
+    photoZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      photoZone.classList.add('is-drop-target');
+    });
+    photoZone.addEventListener('dragleave', () => {
+      photoZone.classList.remove('is-drop-target');
+    });
+    photoZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      photoZone.classList.remove('is-drop-target');
+      const file = e.dataTransfer?.files?.[0];
+      readImageFileAsDataUrl(file, (dataUrl) => {
+        savePlacePhoto(place, dataUrl);
+        renderPlacesList();
+        showToast(`Updated photo for "${place}"`);
+      });
+    });
+
+    const footer = document.createElement('div');
+    footer.className = 'place-card-footer';
 
     const labelBtn = document.createElement('button');
     labelBtn.type = 'button';
@@ -579,6 +665,10 @@ function renderPlacesList() {
         if (next && next !== place) {
           const idx = placesCache.indexOf(place);
           if (idx !== -1) placesCache[idx] = next;
+          if (savedPhoto) {
+            savePlacePhoto(next, savedPhoto);
+            savePlacePhoto(place, null);
+          }
           savePlaces();
           updatePlaceSuggestions();
           showToast(`Updated place "${place}" → "${next}"`);
@@ -590,7 +680,7 @@ function renderPlacesList() {
         else if (e.key === 'Escape') renderPlacesList();
       });
       input.addEventListener('blur', commit);
-      chip.replaceWith(input);
+      labelBtn.replaceWith(input);
       input.focus();
       input.select();
     });
@@ -602,14 +692,16 @@ function renderPlacesList() {
     delBtn.title = `Delete "${place}"`;
     delBtn.addEventListener('click', () => {
       placesCache = placesCache.filter((p) => p !== place);
+      savePlacePhoto(place, null);
       savePlaces();
       updatePlaceSuggestions();
       renderPlacesList();
       showToast(`Deleted place "${place}"`);
     });
 
-    chip.append(labelBtn, delBtn);
-    glossaryPlacesListEl.appendChild(chip);
+    footer.append(labelBtn, delBtn);
+    card.append(photoZone, photoInput, footer);
+    glossaryPlacesListEl.appendChild(card);
   }
 }
 
