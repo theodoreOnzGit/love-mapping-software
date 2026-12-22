@@ -261,6 +261,7 @@ dependencies = [
  "kg-core",
  "serde",
  "serde_json",
+ "toml",
  "zip",
 ]
 

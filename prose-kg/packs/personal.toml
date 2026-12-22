@@ -1,6 +1,143 @@
 id = "personal"
 
+[[nodes]]
+id = "love:we"
+title = "we"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:dinner"
+title = "dinner"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:kovan"
+title = "kovan"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:heng-long-porridge"
+title = "Heng Long Porridge"
+aliases = ["heng-long-porridge"]
+summary = ""
+
+[[nodes]]
+id = "love:i"
+title = "I"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:hungry"
+title = "hungry"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:she"
+title = "she"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:brinjal"
+title = "brinjal"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:eggplant"
+title = "eggplant"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:henglong"
+title = "henglong"
+aliases = []
+summary = ""
+
+[[nodes]]
+id = "love:dune-iii"
+title = "Dune III"
+aliases = ["Dune-III"]
+summary = ""
+
+[[nodes]]
+id = "love:elishah"
+title = "Elishah"
+aliases = []
+summary = ""
+
 [[edges]]
 from = "gen4:lwr"
 to = "gen4:beryllium"
 kind = "contains"
+
+[[edges]]
+from = "love:kovan"
+to = "love:heng-long-porridge"
+kind = "relates_to"
+note = "is the venue of"
+
+[[edges]]
+from = "love:we"
+to = "love:dinner"
+kind = "relates_to"
+note = "were having"
+
+[[edges]]
+from = "love:dinner"
+to = "love:kovan"
+kind = "relates_to"
+note = "at"
+
+[[edges]]
+from = "love:she"
+to = "love:hungry"
+kind = "relates_to"
+note = "was"
+
+[[edges]]
+from = "love:i"
+to = "love:hungry"
+kind = "relates_to"
+note = "was"
+
+[[edges]]
+from = "love:she"
+to = "love:brinjal"
+kind = "relates_to"
+note = "loves"
+
+[[edges]]
+from = "love:brinjal"
+to = "love:eggplant"
+kind = "relates_to"
+note = "also known as"
+
+[[edges]]
+from = "love:heng-long-porridge"
+to = "love:henglong"
+kind = "relates_to"
+
+[[edges]]
+from = "love:dinner"
+to = "love:henglong"
+kind = "relates_to"
+note = "at"
+
+[[edges]]
+from = "love:i"
+to = "love:elishah"
+kind = "relates_to"
+note = "with"
+
+[[edges]]
+from = "love:i"
+to = "love:dune-iii"
+kind = "relates_to"
+note = "watch"

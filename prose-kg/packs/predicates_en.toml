@@ -1,0 +1,31 @@
+[[predicates]]
+phrase = "is the venue of"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "were having"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "at"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "was"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "loves"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "also known as"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "with"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "watch"
+kind = "relates_to"
