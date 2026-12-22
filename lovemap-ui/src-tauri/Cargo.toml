@@ -11,4 +11,5 @@ tauri-build = { version = "2", features = [] }
 kg-client = { path = "../../prose-kg/crates/kg-client" }
 kg-core = { path = "../../prose-kg/crates/kg-core" }
 serde = { version = "1", features = ["derive"] }
+rfd = "0.15"
 tauri = { version = "2", features = [] }

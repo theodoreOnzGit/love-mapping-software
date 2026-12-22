@@ -141,14 +141,22 @@ fn export_pack_toml(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn export_pack_folder(dest_dir: Option<String>) -> Result<String, String> {
+fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String> {
     let pack_path = resolve_personal_pack_path();
     let src_dir = pack_path
         .parent()
         .ok_or_else(|| "cannot resolve packs directory".to_string())?;
-    let target_dir = match dest_dir {
-        Some(d) if !d.trim().is_empty() => PathBuf::from(d.trim()),
-        _ => PathBuf::from("lovemap-export"),
+    let mut dialog = rfd::FileDialog::new().set_title("Choose Love Map Export Folder");
+    if let Some(dir) = last_dir
+        && !dir.trim().is_empty()
+    {
+        let p = PathBuf::from(dir.trim());
+        if p.exists() {
+            dialog = dialog.set_directory(p);
+        }
+    }
+    let Some(target_dir) = dialog.pick_folder() else {
+        return Ok(None);
     };
     std::fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
     let files = [
@@ -165,10 +173,11 @@ fn export_pack_folder(dest_dir: Option<String>) -> Result<String, String> {
             copied += 1;
         }
     }
-    Ok(format!(
-        "Exported {copied} file(s) to {}",
+    Ok(Some(format!(
+        "{}|Exported {copied} file(s) to {}",
+        target_dir.display(),
         target_dir.display()
-    ))
+    )))
 }
 
 #[tauri::command]
