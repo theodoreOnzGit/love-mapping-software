@@ -1,11 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kg_client::capture::{LinkSuggestion, MemoryPost};
+use kg_client::import::{ImportSource, ImportedMemory};
 use kg_client::picture;
 use kg_client::runtime::{ClientHandle, ClientRuntime, ImportSummary};
-use kg_core::model::{Node, Pack, PictureAddress};
+use kg_core::model::{Edge, Node, PictureAddress};
 use tauri::State;
 
 struct AppState {
@@ -20,6 +21,16 @@ fn suggest_links(state: State<'_, AppState>, post_text: String, query: String) -
 #[tauri::command]
 fn list_nodes(state: State<'_, AppState>) -> Vec<Node> {
     state.client.list_nodes()
+}
+
+#[tauri::command]
+fn add_node(state: State<'_, AppState>, node: Node) -> bool {
+    state.client.add_node(node)
+}
+
+#[tauri::command]
+fn add_edge(state: State<'_, AppState>, edge: Edge) -> bool {
+    state.client.add_edge(edge)
 }
 
 #[tauri::command]
@@ -53,6 +64,17 @@ fn import_pack_toml(state: State<'_, AppState>, toml: String) -> Result<ImportSu
 }
 
 #[tauri::command]
+fn import_zip_bytes(
+    state: State<'_, AppState>,
+    bytes: Vec<u8>,
+    source: Option<ImportSource>,
+) -> Result<Vec<ImportedMemory>, String> {
+    state
+        .client
+        .import_zip_bytes(bytes, source.unwrap_or(ImportSource::Auto))
+}
+
+#[tauri::command]
 fn create_post(state: State<'_, AppState>, post: MemoryPost) -> Option<MemoryPost> {
     state.client.create_post(post)
 }
@@ -72,13 +94,29 @@ fn save_local_picture(path: String, blob: Vec<u8>) -> Result<PictureAddress, Str
     picture::save_local_picture(Path::new(&path), &blob).map_err(|e| e.to_string())
 }
 
+fn resolve_personal_pack_path() -> PathBuf {
+    if let Ok(explicit) = std::env::var("LOVEMAP_PACK_PATH") {
+        let path = PathBuf::from(explicit);
+        if !path.as_os_str().is_empty() {
+            return path;
+        }
+    }
+    let candidates = [
+        PathBuf::from("packs/personal.toml"),
+        PathBuf::from("prose-kg/packs/personal.toml"),
+        PathBuf::from("../prose-kg/packs/personal.toml"),
+        PathBuf::from("../../prose-kg/packs/personal.toml"),
+    ];
+    for candidate in &candidates {
+        if candidate.exists() {
+            return candidate.clone();
+        }
+    }
+    PathBuf::from("packs/personal.toml")
+}
+
 fn main() {
-    let runtime = ClientRuntime::start(Pack {
-        id: "personal".to_string(),
-        scope: None,
-        nodes: Vec::new(),
-        edges: Vec::new(),
-    });
+    let runtime = ClientRuntime::start_with_pack_file(resolve_personal_pack_path());
 
     tauri::Builder::default()
         .manage(AppState {
@@ -87,11 +125,14 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             suggest_links,
             list_nodes,
+            add_node,
+            add_edge,
             add_alias,
             remove_alias,
             rename_alias,
             export_pack_toml,
             import_pack_toml,
+            import_zip_bytes,
             create_post,
             list_posts,
             load_picture_blob,

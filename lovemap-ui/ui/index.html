@@ -54,12 +54,15 @@
             </label>
           </div>
 
-          <!-- 1. Post text -->
-          <textarea
-            id="post-text"
-            rows="3"
-            placeholder="What happened? (e.g., Dinner at Kovan after TOUCH...)"
-          ></textarea>
+          <!-- 1. Post text with live inline highlights -->
+          <div class="composer-editor">
+            <div id="post-highlights" class="composer-backdrop" aria-hidden="true"></div>
+            <textarea
+              id="post-text"
+              rows="3"
+              placeholder="What happened? Use #hashtags to link or create nodes (e.g., Dinner at #kovan #date-night)..."
+            ></textarea>
+          </div>
 
           <!-- 2. Multimedia -->
           <div class="media-row">
@@ -82,7 +85,29 @@
             <div id="learn-alias-prompt" class="learn-prompt" hidden></div>
           </div>
 
+          <!-- 4. Live Mini-Map (below tagbox, above Save Memory & feed) -->
+          <div id="composer-map-wrap" class="composer-map-wrap" hidden>
+            <div class="composer-map-header">
+              <span class="composer-map-title">Live Map</span>
+              <span class="muted composer-map-hint">
+                Drag node → node to connect · drag #tag → node to merge as alias
+              </span>
+            </div>
+            <div id="composer-map-canvas" class="composer-map-canvas">
+              <svg id="composer-map-svg" class="composer-map-svg" aria-hidden="true"></svg>
+              <div id="composer-map-nodes" class="composer-map-nodes"></div>
+            </div>
+            <div id="composer-map-edges" class="composer-map-edges"></div>
+          </div>
+
           <div class="composer-actions">
+            <label
+              class="secondary-btn file-label"
+              title="Import Google Takeout or Meta JSON .zip"
+            >
+              Import .zip
+              <input type="file" id="import-zip-input" accept=".zip,application/zip" hidden />
+            </label>
             <button id="post-btn" class="primary-btn" type="button">Save Memory</button>
           </div>
         </section>
@@ -113,6 +138,18 @@
             id="refine-filter"
             placeholder="Filter nodes, summaries, or aliases..."
           />
+
+          <div class="refine-filters" role="group" aria-label="Quick node filters">
+            <button type="button" class="filter-pill active" data-filter="all">
+              All <span class="filter-count" id="filter-count-all">0</span>
+            </button>
+            <button type="button" class="filter-pill" data-filter="no-aliases">
+              No aliases yet <span class="filter-count" id="filter-count-none">0</span>
+            </button>
+            <button type="button" class="filter-pill" data-filter="unused">
+              Has unused <span class="filter-count" id="filter-count-unused">0</span>
+            </button>
+          </div>
 
           <div class="refine-meta-row">
             <span class="muted">Click any alias chip to edit it inline, or × to remove.</span>

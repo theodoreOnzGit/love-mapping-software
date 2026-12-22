@@ -11,3 +11,4 @@ crate-type = ["rlib", "cdylib"]
 kg-core.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
+zip.workspace = true
