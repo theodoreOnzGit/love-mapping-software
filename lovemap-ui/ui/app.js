@@ -426,6 +426,7 @@ async function apiAddCustomConnector(phrase, kind) {
     await apiListCustomConnectors();
     renderDictionaryLists();
     renderPostHighlights();
+    renderComposerMap();
   }
   return ok;
 }
@@ -1352,12 +1353,28 @@ function edgePairKey(a, b) {
   return [a, b].sort().join('::');
 }
 
-function inferEdgeKindFromBridge(bridgeText) {
+function inferEdgeFromBridge(bridgeText) {
   const lower = bridgeText.toLowerCase();
-  if (/\b(because|due to|caused|from)\b/.test(lower)) return 'caused_by';
-  if (/\b(helped|supported|encouraged|blessed)\b/.test(lower)) return 'supported_by';
-  if (/\b(solved|fixed|resolved|healed)\b/.test(lower)) return 'solved_by';
-  return 'relates_to';
+  // 1. Check user's custom connectors first (longest phrase first)
+  const sortedCustom = [...customConnectorsCache].sort(
+    (a, b) => b.phrase.length - a.phrase.length
+  );
+  for (const c of sortedCustom) {
+    if (c.phrase && matchesWholePhrase(lower, c.phrase)) {
+      return { kind: c.kind || 'relates_to', note: c.phrase };
+    }
+  }
+  // 2. Built-in directional/semantic cues
+  if (/\b(because|due to|caused|from)\b/.test(lower)) {
+    return { kind: 'caused_by', note: null };
+  }
+  if (/\b(helped|supported|encouraged|blessed)\b/.test(lower)) {
+    return { kind: 'supported_by', note: null };
+  }
+  if (/\b(solved|fixed|resolved|healed)\b/.test(lower)) {
+    return { kind: 'solved_by', note: null };
+  }
+  return { kind: 'relates_to', note: null };
 }
 
 function splitSentences(text) {
@@ -1423,10 +1440,12 @@ function computeProgressiveDraftMap(items) {
       if (seenProposed.has(pairKey) || dismissedProposedEdges.has(pairKey)) continue;
       seenProposed.add(pairKey);
       const bridge = sentence.slice(mentions[i].pos, mentions[i + 1].pos);
+      const inferred = inferEdgeFromBridge(bridge);
       proposedEdges.push({
         from,
         to,
-        kind: inferEdgeKindFromBridge(bridge),
+        kind: inferred.kind,
+        note: inferred.note,
         sentenceIdx: sIdx,
         pairKey,
       });
