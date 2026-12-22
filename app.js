@@ -3,6 +3,8 @@ const invoke = window.__TAURI__?.core?.invoke;
 
 const STORAGE_NODES_KEY = 'lovemap_demo_nodes_v1';
 const STORAGE_POSTS_KEY = 'lovemap_demo_posts_v1';
+const STORAGE_COMMON_WORDS_KEY = 'lovemap_demo_common_words_v1';
+const STORAGE_CONNECTORS_KEY = 'lovemap_demo_connectors_v1';
 const MAX_SUGGESTIONS = 3;
 
 const DEFAULT_DEMO_NODES = [
@@ -40,6 +42,8 @@ const suggestionsEl = document.getElementById('suggestions');
 const attachedEl = document.getElementById('attached-links');
 const learnPromptEl = document.getElementById('learn-alias-prompt');
 const composerMapWrapEl = document.getElementById('composer-map-wrap');
+const memoryDateEl = document.getElementById('memory-date');
+const memoryPlaceEl = document.getElementById('memory-place');
 const composerMapCanvasEl = document.getElementById('composer-map-canvas');
 const composerMapSvgEl = document.getElementById('composer-map-svg');
 const composerMapNodesEl = document.getElementById('composer-map-nodes');
@@ -60,6 +64,13 @@ const filterCountNoneEl = document.getElementById('filter-count-none');
 const filterCountUnusedEl = document.getElementById('filter-count-unused');
 const refineStatsEl = document.getElementById('refine-stats');
 const refineNodeListEl = document.getElementById('refine-node-list');
+const addCommonWordFormEl = document.getElementById('add-common-word-form');
+const commonWordInputEl = document.getElementById('common-word-input');
+const commonWordsListEl = document.getElementById('common-words-list');
+const addConnectorFormEl = document.getElementById('add-connector-form');
+const connectorPhraseInputEl = document.getElementById('connector-phrase-input');
+const connectorKindSelectEl = document.getElementById('connector-kind-select');
+const customConnectorsListEl = document.getElementById('custom-connectors-list');
 const copyTomlBtn = document.getElementById('copy-toml-btn');
 const exportTomlBtn = document.getElementById('export-toml-btn');
 const importTomlInput = document.getElementById('import-toml-input');
@@ -75,6 +86,8 @@ const toastActionEl = document.getElementById('toast-action');
 const EDGE_KINDS = ['relates_to', 'caused_by', 'supported_by', 'solved_by'];
 
 let nodesCache = [];
+let commonWordsCache = [];
+let customConnectorsCache = [];
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
@@ -326,6 +339,107 @@ async function apiAddNode(node) {
 async function apiAddEdge(edge) {
   if (!invoke) return true;
   return invoke('add_edge', { edge });
+}
+
+async function apiListCommonWords() {
+  if (invoke) {
+    commonWordsCache = await invoke('list_common_words');
+  } else {
+    try {
+      commonWordsCache = JSON.parse(localStorage.getItem(STORAGE_COMMON_WORDS_KEY) || '[]');
+    } catch {
+      commonWordsCache = [];
+    }
+  }
+  return commonWordsCache;
+}
+
+async function apiAddCommonWord(word) {
+  const normalized = word.trim().toLowerCase();
+  if (!normalized) return false;
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('add_common_word', { word: normalized });
+  } else if (!commonWordsCache.includes(normalized)) {
+    commonWordsCache.push(normalized);
+    commonWordsCache.sort();
+    try {
+      localStorage.setItem(STORAGE_COMMON_WORDS_KEY, JSON.stringify(commonWordsCache));
+    } catch {}
+    ok = true;
+  }
+  if (ok) {
+    await apiListCommonWords();
+    renderDictionaryLists();
+  }
+  return ok;
+}
+
+async function apiListCustomConnectors() {
+  if (invoke) {
+    customConnectorsCache = await invoke('list_custom_connectors');
+  } else {
+    try {
+      customConnectorsCache = JSON.parse(localStorage.getItem(STORAGE_CONNECTORS_KEY) || '[]');
+    } catch {
+      customConnectorsCache = [];
+    }
+  }
+  return customConnectorsCache;
+}
+
+async function apiAddCustomConnector(phrase, kind) {
+  const normalized = phrase.trim().toLowerCase();
+  if (!normalized) return false;
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('add_custom_connector', { phrase: normalized, kind });
+  } else if (!customConnectorsCache.some((c) => c.phrase.toLowerCase() === normalized)) {
+    customConnectorsCache.push({ phrase: normalized, kind });
+    try {
+      localStorage.setItem(STORAGE_CONNECTORS_KEY, JSON.stringify(customConnectorsCache));
+    } catch {}
+    ok = true;
+  }
+  if (ok) {
+    await apiListCustomConnectors();
+    renderDictionaryLists();
+  }
+  return ok;
+}
+
+function renderDictionaryLists() {
+  if (!commonWordsListEl || !customConnectorsListEl) return;
+
+  commonWordsListEl.innerHTML = '';
+  if (commonWordsCache.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = 'No custom common words yet.';
+    commonWordsListEl.appendChild(empty);
+  } else {
+    for (const w of commonWordsCache) {
+      const chip = document.createElement('span');
+      chip.className = 'alias-chip';
+      chip.textContent = w;
+      commonWordsListEl.appendChild(chip);
+    }
+  }
+
+  customConnectorsListEl.innerHTML = '';
+  if (customConnectorsCache.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = 'No custom connectors yet.';
+    customConnectorsListEl.appendChild(empty);
+  } else {
+    for (const c of customConnectorsCache) {
+      const chip = document.createElement('span');
+      chip.className = 'alias-chip';
+      chip.textContent = `${c.phrase} (${String(c.kind).replace(/_/g, ' ')})`;
+      customConnectorsListEl.appendChild(chip);
+    }
+  }
 }
 
 async function apiAddAlias(nodeId, alias) {
@@ -1338,17 +1452,24 @@ function drawComposerMapEdges(allEdges) {
   }
 }
 
+function todayIsoDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function renderComposerMap() {
   const items = getDraftMapItems();
   if (items.length === 0) {
-    composerMapWrapEl.hidden = true;
-    composerMapNodesEl.innerHTML = '';
+    composerMapNodesEl.innerHTML =
+      '<span class="muted">Type or add #hashtags to see your live map here...</span>';
     composerMapEdgesEl.innerHTML = '';
     composerMapSvgEl.innerHTML = '';
     return;
   }
 
-  composerMapWrapEl.hidden = false;
   const activeKeys = new Set(items.map((i) => i.key));
   pendingEdges = pendingEdges.filter(
     (e) => activeKeys.has(e.from) && activeKeys.has(e.to)
@@ -1491,21 +1612,65 @@ function renderComposerMap() {
     kindBtn.type = 'button';
     kindBtn.className = 'map-edge-kind';
     kindBtn.title = 'Click to change relation kind';
-    kindBtn.textContent = edge.kind.replace(/_/g, ' ');
+    kindBtn.textContent = edge.note || edge.kind.replace(/_/g, ' ');
     kindBtn.addEventListener('click', () => {
       const nextKind = EDGE_KINDS[(EDGE_KINDS.indexOf(edge.kind) + 1) % EDGE_KINDS.length];
       if (edge.confirmed) {
         pendingEdges[edge.confirmedIdx].kind = nextKind;
+        pendingEdges[edge.confirmedIdx].note = null;
       } else {
-        pendingEdges.push({ from: edge.from, to: edge.to, kind: nextKind });
+        pendingEdges.push({ from: edge.from, to: edge.to, kind: nextKind, note: null });
       }
       renderComposerMap();
+    });
+
+    const customBtn = document.createElement('button');
+    customBtn.type = 'button';
+    customBtn.className = 'map-edge-custom-btn';
+    customBtn.title = 'Add custom connector phrase (saves to predicates_en.toml)';
+    customBtn.textContent = edge.note ? '✎' : '+ label';
+    customBtn.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'map-edge-custom-input';
+      input.placeholder = 'e.g. met at';
+      input.value = edge.note || '';
+      const commit = async () => {
+        const phrase = input.value.trim();
+        if (phrase) {
+          if (edge.confirmed) {
+            pendingEdges[edge.confirmedIdx].note = phrase;
+          } else {
+            pendingEdges.push({
+              from: edge.from,
+              to: edge.to,
+              kind: edge.kind,
+              note: phrase,
+            });
+          }
+          await apiAddCustomConnector(phrase, edge.kind);
+          showToast(`Saved connector "${phrase}" to predicates_en.toml`);
+        }
+        renderComposerMap();
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        } else if (e.key === 'Escape') {
+          renderComposerMap();
+        }
+      });
+      input.addEventListener('blur', commit);
+      customBtn.replaceWith(input);
+      input.focus();
+      input.select();
     });
 
     const toSpan = document.createElement('span');
     toSpan.textContent = labelByKey.get(edge.to) || edge.to;
 
-    pill.append(fromSpan, kindBtn, toSpan);
+    pill.append(fromSpan, kindBtn, customBtn, toSpan);
 
     if (!edge.confirmed) {
       const confirmBtn = document.createElement('button');
@@ -1763,7 +1928,7 @@ postBtnEl.addEventListener('click', async () => {
       from: edge.from,
       to: edge.to,
       kind: edge.kind,
-      note: null,
+      note: edge.note || null,
       citations: [],
     });
     if (ok) savedEdges += 1;
@@ -1773,8 +1938,8 @@ postBtnEl.addEventListener('click', async () => {
     id: `post-${Date.now()}`,
     text,
     media: Array.from(mediaInputEl.files || []).map((f) => f.name),
-    date_label: null,
-    place_label: null,
+    date_label: memoryDateEl.value || todayIsoDate(),
+    place_label: memoryPlaceEl.value.trim() || null,
     visibility: visibilityEl.checked ? 'public' : 'private',
     linked_nodes: [...attachedNodes],
   };
@@ -1791,6 +1956,8 @@ postBtnEl.addEventListener('click', async () => {
 
   postTextEl.value = '';
   linkSearchEl.value = '';
+  memoryDateEl.value = todayIsoDate();
+  memoryPlaceEl.value = '';
   mediaInputEl.value = '';
   mediaCountEl.textContent = 'No photos selected';
   attachedNodes = [];
@@ -1814,8 +1981,39 @@ postBtnEl.addEventListener('click', async () => {
   }
 });
 
+addCommonWordFormEl.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const word = commonWordInputEl.value.trim();
+  if (!word) return;
+  const ok = await apiAddCommonWord(word);
+  commonWordInputEl.value = '';
+  showToast(
+    ok
+      ? `Added "${word.toLowerCase()}" to common_words.toml`
+      : `"${word.toLowerCase()}" is already in common_words.toml`
+  );
+});
+
+addConnectorFormEl.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const phrase = connectorPhraseInputEl.value.trim();
+  const kind = connectorKindSelectEl.value || 'relates_to';
+  if (!phrase) return;
+  const ok = await apiAddCustomConnector(phrase, kind);
+  connectorPhraseInputEl.value = '';
+  showToast(
+    ok
+      ? `Added connector "${phrase.toLowerCase()}" to predicates_en.toml`
+      : `"${phrase.toLowerCase()}" is already in predicates_en.toml`
+  );
+});
+
 async function init() {
+  memoryDateEl.value = todayIsoDate();
   await apiListNodes();
+  await apiListCommonWords();
+  await apiListCustomConnectors();
+  renderDictionaryLists();
   if (invoke) {
     const posts = await invoke('list_posts');
     renderFeed(posts);
