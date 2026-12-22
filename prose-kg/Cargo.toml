@@ -23,3 +23,4 @@ unicode-segmentation = "1"
 lsp-server = "0.7"
 lsp-types = "0.97"
 url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }

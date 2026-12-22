@@ -40,6 +40,7 @@ const attachedEl = document.getElementById('attached-links');
 const learnPromptEl = document.getElementById('learn-alias-prompt');
 const mediaInputEl = document.getElementById('media-input');
 const mediaCountEl = document.getElementById('media-count');
+const importZipInputEl = document.getElementById('import-zip-input');
 const visibilityEl = document.getElementById('visibility-public');
 const visibilityLabelEl = document.getElementById('visibility-label');
 const postBtnEl = document.getElementById('post-btn');
@@ -573,9 +574,11 @@ function renderFeed(posts) {
     const meta = document.createElement('div');
     meta.className = 'muted';
     const vis = post.visibility === 'public' ? 'Public' : 'Private';
-    const mediaSuffix =
-      post.media && post.media.length > 0 ? ` · ${post.media.length} photo(s)` : '';
-    meta.textContent = `${vis}${mediaSuffix}`;
+    const mediaLabel =
+      post.media && post.media.length > 0 ? `${post.media.length} photo(s)` : null;
+    meta.textContent = [vis, post.date_label, post.place_label, mediaLabel]
+      .filter(Boolean)
+      .join(' · ');
 
     const body = document.createElement('p');
     body.className = 'post-text';
@@ -892,6 +895,32 @@ importTomlInput.addEventListener('change', async () => {
     showToast(`Imported ${summary.nodes_added} node(s), ${summary.aliases_added} alias(es)`);
   } catch (err) {
     showToast(`Import failed: ${err}`);
+  }
+});
+
+importZipInputEl.addEventListener('change', async () => {
+  const file = importZipInputEl.files?.[0];
+  importZipInputEl.value = '';
+  if (!file) return;
+
+  if (!invoke) {
+    showToast(`Selected "${file.name}" — ZIP import requires the Tauri desktop app.`);
+    return;
+  }
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = Array.from(new Uint8Array(buffer));
+    const imported = await invoke('import_zip_bytes', { bytes, source: 'auto' });
+    const posts = await invoke('list_posts');
+    renderFeed(posts);
+    showToast(
+      imported.length === 0
+        ? `No memories found in ${file.name}`
+        : `Imported ${imported.length} memor${imported.length === 1 ? 'y' : 'ies'} from ${file.name}`
+    );
+  } catch (err) {
+    showToast(`ZIP import failed: ${err}`);
   }
 });
 

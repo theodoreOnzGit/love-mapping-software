@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use kg_client::capture::{LinkSuggestion, MemoryPost};
+use kg_client::import::{ImportSource, ImportedMemory};
 use kg_client::picture;
 use kg_client::runtime::{ClientHandle, ClientRuntime, ImportSummary};
 use kg_core::model::{Node, Pack, PictureAddress};
@@ -53,6 +54,17 @@ fn import_pack_toml(state: State<'_, AppState>, toml: String) -> Result<ImportSu
 }
 
 #[tauri::command]
+fn import_zip_bytes(
+    state: State<'_, AppState>,
+    bytes: Vec<u8>,
+    source: Option<ImportSource>,
+) -> Result<Vec<ImportedMemory>, String> {
+    state
+        .client
+        .import_zip_bytes(bytes, source.unwrap_or(ImportSource::Auto))
+}
+
+#[tauri::command]
 fn create_post(state: State<'_, AppState>, post: MemoryPost) -> Option<MemoryPost> {
     state.client.create_post(post)
 }
@@ -92,6 +104,7 @@ fn main() {
             rename_alias,
             export_pack_toml,
             import_pack_toml,
+            import_zip_bytes,
             create_post,
             list_posts,
             load_picture_blob,

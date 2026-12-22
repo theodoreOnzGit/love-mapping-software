@@ -8,6 +8,7 @@ use kg_core::validate::{ValidationError, validate_pack};
 use serde::{Deserialize, Serialize};
 
 use crate::capture::{LinkSuggestion, MemoryPost, suggest_links};
+use crate::import::{self, ImportSource, ImportedMemory};
 
 /// Result summary returned when merging an imported TOML pack into the live runtime.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +88,11 @@ pub enum ClientCommand {
     ImportPackToml {
         toml: String,
         reply: Sender<Result<ImportSummary, String>>,
+    },
+    ImportZipBytes {
+        bytes: Vec<u8>,
+        source: ImportSource,
+        reply: Sender<Result<Vec<ImportedMemory>, String>>,
     },
     CreatePost {
         post: MemoryPost,
@@ -198,6 +204,23 @@ impl ClientHandle {
             .map_err(|_| "client runtime stopped".to_string())?;
         rx.recv()
             .unwrap_or_else(|_| Err("backend reply channel closed".to_string()))
+    }
+
+    pub fn import_zip_bytes(
+        &self,
+        bytes: Vec<u8>,
+        source: ImportSource,
+    ) -> Result<Vec<ImportedMemory>, String> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(ClientCommand::ImportZipBytes {
+                bytes,
+                source,
+                reply,
+            })
+            .map_err(|_| "client runtime stopped".to_string())?;
+        rx.recv()
+            .unwrap_or_else(|_| Err("worker reply channel closed".to_string()))
     }
 
     pub fn create_post(&self, post: MemoryPost) -> Option<MemoryPost> {
@@ -440,6 +463,18 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             ClientCommand::ImportPackToml { toml, reply } => {
                 let _ = backend.send(BackendRequest::ImportPackToml { toml, reply });
             }
+            ClientCommand::ImportZipBytes {
+                bytes,
+                source,
+                reply,
+            } => {
+                let res = import::import_zip_bytes(&bytes, source)
+                    .inspect(|imported| {
+                        posts.splice(0..0, imported.iter().map(|m| m.post.clone()));
+                    })
+                    .map_err(|e| e.to_string());
+                let _ = reply.send(res);
+            }
             ClientCommand::CreatePost { post, reply } => {
                 posts.insert(0, post.clone());
                 let _ = reply.send(post);
@@ -596,5 +631,69 @@ summary = "Course"
                 .suggest_links("Meet at our supper spot".to_string(), String::new())
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn worker_imports_zip_bytes_and_prepends_posts_to_feed() {
+        use std::io::{Cursor, Write};
+        use zip::CompressionMethod;
+        use zip::write::SimpleFileOptions;
+
+        let rt = ClientRuntime::start(Pack {
+            id: "personal".to_string(),
+            scope: None,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        });
+
+        rt.handle
+            .create_post(MemoryPost {
+                id: "existing-1".to_string(),
+                text: "Existing memory".to_string(),
+                media: Vec::new(),
+                date_label: None,
+                place_label: None,
+                visibility: Visibility::Private,
+                linked_nodes: Vec::new(),
+            })
+            .expect("existing post should be created");
+
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut buf);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            writer
+                .start_file("Takeout/Google Photos/dinner.jpg", opts)
+                .unwrap();
+            writer.write_all(b"img").unwrap();
+            writer
+                .start_file(
+                    "Takeout/Google Photos/dinner.jpg.supplemental-metadata.json",
+                    opts,
+                )
+                .unwrap();
+            writer
+                .write_all(
+                    br#"{
+                        "title": "dinner.jpg",
+                        "description": "Imported Kovan dinner",
+                        "photoTakenTime": { "formatted": "Nov 3, 2024, 7:30:00 PM UTC" }
+                    }"#,
+                )
+                .unwrap();
+            writer.finish().unwrap();
+        }
+
+        let imported = rt
+            .handle
+            .import_zip_bytes(buf.into_inner(), ImportSource::Auto)
+            .expect("runtime zip import should succeed");
+        assert_eq!(imported.len(), 1);
+        assert_eq!(imported[0].post.text, "Imported Kovan dinner");
+
+        let feed = rt.handle.list_posts();
+        assert_eq!(feed.len(), 2);
+        assert_eq!(feed[0].text, "Imported Kovan dinner");
+        assert_eq!(feed[1].text, "Existing memory");
     }
 }
