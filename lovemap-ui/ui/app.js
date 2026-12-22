@@ -2724,13 +2724,19 @@ function renderComposerMap() {
     });
 
     const currentModality = edge.modality || 'fact';
-    const modBtn = document.createElement('button');
-    modBtn.type = 'button';
-    modBtn.className = `map-edge-modality is-${currentModality}`;
-    modBtn.title = 'Click to cycle modality (fact / want / not / past / maybe)';
-    modBtn.textContent = modalityLabel(currentModality);
-    modBtn.addEventListener('click', () => {
-      const nextMod = MODALITIES[(MODALITIES.indexOf(currentModality) + 1) % MODALITIES.length];
+    const modSelect = document.createElement('select');
+    modSelect.className = `map-edge-modality is-${currentModality}`;
+    modSelect.title = 'Choose modality (fact / want / not / past / maybe)';
+    modSelect.setAttribute('aria-label', 'Relation modality');
+    for (const m of MODALITIES) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = modalityLabel(m);
+      modSelect.appendChild(opt);
+    }
+    modSelect.value = currentModality;
+    modSelect.addEventListener('change', () => {
+      const nextMod = modSelect.value || 'fact';
       if (edge.confirmed) {
         pendingEdges[edge.confirmedIdx].modality = nextMod;
       } else {
@@ -2748,7 +2754,7 @@ function renderComposerMap() {
     const toSpan = document.createElement('span');
     toSpan.textContent = labelByKey.get(edge.to) || edge.to;
 
-    pill.append(fromSpan, modBtn, select, toSpan);
+    pill.append(fromSpan, modSelect, select, toSpan);
 
     if (!edge.confirmed) {
       const confirmBtn = document.createElement('button');
