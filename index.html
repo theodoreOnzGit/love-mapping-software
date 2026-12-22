@@ -16,6 +16,23 @@
       <div class="topbar-brand">
         <h1>Love Map</h1>
         <span class="subtitle">Deterministic · Local-first</span>
+        <div class="topbar-folder">
+          <button
+            type="button"
+            class="secondary-btn small-btn"
+            id="topbar-export-folder-btn"
+            title="Export Love Map folder"
+          >
+            Export Folder
+          </button>
+          <label
+            class="secondary-btn small-btn file-label"
+            title="Import Love Map folder"
+          >
+            Import Folder
+            <input type="file" id="topbar-import-folder-input" webkitdirectory directory multiple hidden />
+          </label>
+        </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="Views">
         <button
