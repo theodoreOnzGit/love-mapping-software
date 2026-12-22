@@ -44,6 +44,7 @@ const learnPromptEl = document.getElementById('learn-alias-prompt');
 const composerMapWrapEl = document.getElementById('composer-map-wrap');
 const memoryDateEl = document.getElementById('memory-date');
 const memoryPlaceEl = document.getElementById('memory-place');
+const placeSuggestionsEl = document.getElementById('place-suggestions');
 const composerMapCanvasEl = document.getElementById('composer-map-canvas');
 const composerMapSvgEl = document.getElementById('composer-map-svg');
 const composerMapNodesEl = document.getElementById('composer-map-nodes');
@@ -1460,7 +1461,48 @@ function todayIsoDate() {
   return `${y}-${m}-${d}`;
 }
 
+function updatePlaceSuggestions() {
+  if (!placeSuggestionsEl) return;
+  const seen = new Set();
+  const options = [];
+  const addOpt = (val) => {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    options.push(trimmed);
+  };
+
+  // 1. Prioritize #hashtags from the current draft
+  for (const tag of extractHashtags(postTextEl.value)) {
+    const existing = findNodeForHashtag(tag);
+    if (existing) {
+      addOpt(existing.title);
+    } else {
+      addOpt(buildNodeFromHashtag(tag).title);
+    }
+    addOpt(`#${tag}`);
+  }
+
+  // 2. Include known node titles & aliases
+  for (const node of nodesCache) {
+    addOpt(node.title);
+    for (const alias of node.aliases || []) {
+      addOpt(alias);
+    }
+  }
+
+  placeSuggestionsEl.innerHTML = '';
+  for (const label of options) {
+    const opt = document.createElement('option');
+    opt.value = label;
+    placeSuggestionsEl.appendChild(opt);
+  }
+}
+
 function renderComposerMap() {
+  updatePlaceSuggestions();
   const items = getDraftMapItems();
   if (items.length === 0) {
     composerMapNodesEl.innerHTML =
