@@ -692,6 +692,14 @@ input[type="text"]:focus {
   gap: 0.35rem;
 }
 
+.place-map-frame {
+  width: 100%;
+  height: 150px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 .dictionary-col .alias-chips {
   margin-top: 0.5rem;
   margin-bottom: 0;
