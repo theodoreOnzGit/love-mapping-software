@@ -470,6 +470,25 @@ async function apiAddCustomConnector(phrase, kind) {
 async function apiListStandardEdges() {
   if (invoke) {
     standardEdgesCache = await invoke('list_standard_edges');
+  } else if (standardEdgesCache.length === 0) {
+    try {
+      const resp = await fetch('./packs/standard.toml');
+      if (resp.ok) {
+        const raw = await resp.text();
+        const blocks = raw.split('[[edges]]').slice(1);
+        standardEdgesCache = blocks
+          .map((b) => ({
+            from: b.match(/from\s*=\s*"([^"]+)"/)?.[1] || '',
+            to: b.match(/to\s*=\s*"([^"]+)"/)?.[1] || '',
+            kind: b.match(/kind\s*=\s*"([^"]+)"/)?.[1] || 'relates_to',
+            modality: b.match(/modality\s*=\s*"([^"]+)"/)?.[1] || 'fact',
+            note: b.match(/note\s*=\s*"([^"]+)"/)?.[1] || null,
+          }))
+          .filter((e) => e.from && e.to);
+      }
+    } catch {
+      // Ignore in file:// preview
+    }
   }
   return standardEdgesCache;
 }
