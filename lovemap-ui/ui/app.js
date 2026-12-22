@@ -1444,6 +1444,16 @@ function setNodeFeedback(feedbackEl, message, isHint = false) {
   feedbackEl.textContent = message;
 }
 
+async function mergeNodeAsAlias(sourceNode, targetNodeId) {
+  if (!sourceNode || sourceNode.id === targetNodeId) return false;
+  const phrases = [sourceNode.title, ...(sourceNode.aliases || [])];
+  for (const p of phrases) {
+    await apiAddAlias(targetNodeId, p);
+  }
+  await apiRemoveNode(sourceNode.id);
+  return true;
+}
+
 function showCollisionHint(feedbackEl, owner, targetNode, term, onMove) {
   feedbackEl.innerHTML = '';
   feedbackEl.classList.add('is-hint');
@@ -1780,6 +1790,12 @@ function renderRefineList() {
       }
       const owner = findAliasOwner(val, node.id);
       if (owner) {
+        if (owner.matchedOn === 'title') {
+          await mergeNodeAsAlias(owner.node, node.id);
+          setNodeFeedback(feedback, '');
+          showToast(`Merged "${owner.node.title}" as alias of ${node.title}`);
+          return;
+        }
         showCollisionHint(feedback, owner, node, val, async (own, target, term) => {
           await apiRemoveAlias(own.node.id, own.exactTerm);
           const added = await apiAddAlias(target.id, term);
@@ -2775,14 +2791,20 @@ postBtnEl.addEventListener('click', async () => {
   const savedUserEdges = [];
   for (const edge of edgesToSave) {
     if (edge.kind === 'alias_of') {
-      const fromItem = draftItems.find((i) => i.key === edge.from);
-      const aliasPhrase = fromItem
-        ? fromItem.isHashtag && fromItem.rawTag
-          ? fromItem.rawTag
-          : fromItem.label
-        : edge.from;
-      const ok = await apiAddAlias(edge.to, aliasPhrase);
-      if (ok) mergedAliases += 1;
+      const existingFrom = nodeById(edge.from);
+      if (existingFrom) {
+        await mergeNodeAsAlias(existingFrom, edge.to);
+        mergedAliases += 1;
+      } else {
+        const fromItem = draftItems.find((i) => i.key === edge.from);
+        const aliasPhrase = fromItem
+          ? fromItem.isHashtag && fromItem.rawTag
+            ? fromItem.rawTag
+            : fromItem.label
+          : edge.from;
+        const ok = await apiAddAlias(edge.to, aliasPhrase);
+        if (ok) mergedAliases += 1;
+      }
       continue;
     }
     const edgeObj = {
