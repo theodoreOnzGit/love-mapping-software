@@ -1,5 +1,12 @@
 use crate::model::Pack;
 
+/// Built-in standard pack embedded in `kg-core`.
+pub const STANDARD_PACK_TOML: &str = include_str!("../../../../packs/standard.toml");
+
+pub fn parse_standard_pack() -> Result<Pack, toml::de::Error> {
+    parse_pack_toml(STANDARD_PACK_TOML)
+}
+
 pub fn parse_pack_toml(input: &str) -> Result<Pack, toml::de::Error> {
     toml::from_str(input)
 }

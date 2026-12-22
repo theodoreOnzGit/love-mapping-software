@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Bundle standard pack into web UI
+        run: |
+          mkdir -p lovemap-ui/ui/packs
+          for f in standard.toml predicates_en.toml common_words.toml; do
+            if [ -f "prose-kg/packs/$f" ]; then
+              cp "prose-kg/packs/$f" "lovemap-ui/ui/packs/$f"
+            fi
+          done
       - name: Deploy lovemap-ui/ui to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
         with:
