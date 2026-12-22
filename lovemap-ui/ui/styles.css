@@ -1,17 +1,19 @@
 :root {
-  --bg: #faf8f5;
-  --card: #ffffff;
-  --text: #1f2328;
-  --muted: #656d76;
-  --accent: #b35900;
-  --accent-soft: #fff3e6;
-  --accent-border: #e7c099;
-  --border: #e6dfd5;
-  --pill: #f3ede4;
-  --danger: #b42318;
-  --green: #2e6f40;
-  --green-soft: #edf7f0;
-  --green-border: #bddbc6;
+  color-scheme: dark;
+  --bg: #282828;
+  --card: #32302f;
+  --surface: #1d2021;
+  --text: #ebdbb2;
+  --muted: #a89984;
+  --accent: #fe8019;
+  --accent-soft: #3c2a1e;
+  --accent-border: #d65d0e;
+  --border: #504945;
+  --pill: #3c3836;
+  --danger: #fb4934;
+  --green: #b8bb26;
+  --green-soft: #2e331f;
+  --green-border: #79740e;
 }
 
 * {
@@ -286,7 +288,7 @@ input[type="text"]:focus {
   position: relative;
   width: 100%;
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .composer-backdrop {
@@ -328,7 +330,7 @@ input[type="text"]:focus {
 }
 
 .composer-map-wrap {
-  margin-top: 0.75rem;
+  margin: 0.75rem 0;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -358,13 +360,47 @@ input[type="text"]:focus {
   font-size: 0.75rem;
 }
 
+.map-context-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.4fr);
+  gap: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+
+.map-context-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.map-context-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.map-context-field input.map-context-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0;
+  font-size: 0.82rem;
+  color: var(--text);
+  outline: none;
+}
+
 .composer-map-canvas {
   position: relative;
   min-height: 76px;
   padding: 0.75rem;
   border-radius: 8px;
   border: 1px dashed var(--border);
-  background-color: #fff;
+  background-color: var(--surface);
   background-image: radial-gradient(var(--border) 1px, transparent 1px);
   background-size: 16px 16px;
 }
@@ -450,6 +486,64 @@ input[type="text"]:focus {
   filter: brightness(0.92);
 }
 
+.map-edge-custom-btn {
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.06rem 0.42rem;
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.map-edge-custom-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.map-edge-custom-input {
+  width: 7.5rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.72rem;
+  border-radius: 6px;
+}
+
+.dictionary-card h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.dictionary-card h3 .muted {
+  font-weight: 400;
+  font-size: 0.74rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dictionary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.dictionary-col .alias-chips {
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+}
+
+.connector-select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.45rem;
+}
+
 .map-node.is-drop-target {
   transform: scale(1.04);
   box-shadow: 0 0 0 3px rgba(179, 89, 0, 0.22);
@@ -469,7 +563,7 @@ input[type="text"]:focus {
   margin-top: 0.15rem;
   padding: 0.08rem 0.4rem;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--accent-border);
   color: var(--accent);
   font-size: 0.7rem;
@@ -493,7 +587,7 @@ input[type="text"]:focus {
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card);
   font-size: 0.76rem;
   color: var(--text);
 }
@@ -524,13 +618,13 @@ input[type="text"]:focus {
 
 .primary-btn {
   background: var(--accent);
-  color: #fff;
+  color: #1d2021;
   border: none;
   border-radius: 8px;
   padding: 0.52rem 1rem;
   font: inherit;
   font-size: 0.9rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -807,12 +901,13 @@ input[type="text"]:focus {
   display: inline-flex;
   align-items: center;
   gap: 0.75rem;
-  background: #1f2328;
-  color: #fff;
+  background: #1d2021;
+  color: #ebdbb2;
+  border: 1px solid var(--border);
   padding: 0.55rem 0.95rem;
   border-radius: 999px;
   font-size: 0.84rem;
-  box-shadow: 0 6px 20px rgba(31, 35, 40, 0.22);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   z-index: 20;
   max-width: calc(100vw - 2rem);
 }

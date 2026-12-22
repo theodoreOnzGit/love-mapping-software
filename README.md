@@ -111,6 +111,23 @@ cargo install --path crates/kg-lsp
 which kg-lsp
 ```
 
+### Desktop App (Tauri)
+
+From the repository root, build and launch the local-first desktop app in release mode with Cargo:
+
+```bash
+cargo run --release --manifest-path lovemap-ui/src-tauri/Cargo.toml
+```
+
+Or build the release binary without launching:
+
+```bash
+cargo build --release --manifest-path lovemap-ui/src-tauri/Cargo.toml
+# Binary: lovemap-ui/src-tauri/target/release/lovemap-tauri
+```
+
+Nodes, aliases, connections, custom connectors, and common words autosave directly into `prose-kg/packs/` (`personal.toml`, `predicates_en.toml`, and `common_words.toml`). Override the pack file location with `LOVEMAP_PACK_PATH=/path/to/personal.toml` if needed.
+
 ## Neovim Configuration
 
 Add the following to your Neovim init.lua:
