@@ -31,7 +31,9 @@ const DEFAULT_DEMO_NODES = [
 // Tabs & Views
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const viewCapture = document.getElementById('view-capture');
+const viewProfile = document.getElementById('view-profile');
 const viewRefine = document.getElementById('view-refine');
+const profileGridEl = document.getElementById('profile-grid');
 const aliasCountBadge = document.getElementById('alias-count-badge');
 
 // Composer elements
@@ -2687,8 +2689,138 @@ async function refreshTomlPreviewIfOpen() {
   }
 }
 
+const LOVER_PROFILES = [
+  { id: 'love:guy', role: 'The Guy', defaultTitle: 'The Guy', placeholder: 'His name...' },
+  { id: 'love:girl', role: 'The Girl', defaultTitle: 'The Girl', placeholder: 'Her name...' },
+];
+
+async function ensureLoverNode(spec) {
+  let node = nodeById(spec.id);
+  if (!node) {
+    const created = {
+      id: spec.id,
+      title: spec.defaultTitle,
+      aliases: [],
+      summary: '',
+    };
+    await apiAddNode(created);
+    node = nodeById(spec.id) || created;
+  }
+  return node;
+}
+
+function renderProfileView() {
+  if (!profileGridEl) return;
+  profileGridEl.innerHTML = '';
+
+  for (const spec of LOVER_PROFILES) {
+    const existing = nodeById(spec.id);
+    const node = existing || {
+      id: spec.id,
+      title: spec.defaultTitle,
+      aliases: [],
+      summary: '',
+    };
+
+    const card = document.createElement('article');
+    card.className = 'card profile-card';
+
+    const badge = document.createElement('span');
+    badge.className = 'profile-role-badge';
+    badge.textContent = spec.role;
+
+    const nameLabel = document.createElement('label');
+    nameLabel.className = 'profile-field-label';
+    nameLabel.textContent = 'Name';
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.value = node.title;
+    nameInput.placeholder = spec.placeholder;
+    nameLabel.appendChild(nameInput);
+
+    const aboutLabel = document.createElement('label');
+    aboutLabel.className = 'profile-field-label';
+    aboutLabel.textContent = 'About / Love Map Notes';
+    const aboutInput = document.createElement('textarea');
+    aboutInput.rows = 3;
+    aboutInput.value = node.summary || '';
+    aboutInput.placeholder = 'Favorites, love languages, quirks, important notes...';
+    aboutLabel.appendChild(aboutInput);
+
+    const saveProfileBtn = document.createElement('button');
+    saveProfileBtn.type = 'button';
+    saveProfileBtn.className = 'primary-btn small-btn';
+    saveProfileBtn.style.alignSelf = 'flex-start';
+    saveProfileBtn.textContent = `Save ${spec.role}`;
+    saveProfileBtn.addEventListener('click', async () => {
+      await ensureLoverNode(spec);
+      const nextTitle = nameInput.value.trim() || spec.defaultTitle;
+      const ok = await apiUpdateNode(spec.id, nextTitle, aboutInput.value);
+      if (ok) {
+        showToast(`Saved ${spec.role} profile (${nextTitle})`);
+      }
+    });
+
+    const aliasHeading = document.createElement('div');
+    aliasHeading.className = 'profile-field-label';
+    aliasHeading.textContent = 'Nicknames / Also known as';
+
+    const chips = document.createElement('div');
+    chips.className = 'alias-chips';
+    if (!node.aliases || node.aliases.length === 0) {
+      const none = document.createElement('span');
+      none.className = 'muted';
+      none.textContent = 'This is the same as…';
+      chips.appendChild(none);
+    } else {
+      for (const alias of node.aliases) {
+        const chip = document.createElement('span');
+        chip.className = 'alias-chip';
+        const txt = document.createElement('span');
+        txt.textContent = alias;
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'alias-remove-btn';
+        rm.textContent = '×';
+        rm.title = `Remove nickname "${alias}"`;
+        rm.addEventListener('click', async () => {
+          await apiRemoveAlias(spec.id, alias);
+          showToast(`Removed "${alias}" from ${node.title}`);
+        });
+        chip.append(txt, rm);
+        chips.appendChild(chip);
+      }
+    }
+
+    const addAliasForm = document.createElement('form');
+    addAliasForm.className = 'add-alias-form';
+    const aliasInput = document.createElement('input');
+    aliasInput.type = 'text';
+    aliasInput.className = 'add-alias-input';
+    aliasInput.placeholder = `+ Add nickname for ${node.title}...`;
+    const addAliasBtn = document.createElement('button');
+    addAliasBtn.type = 'submit';
+    addAliasBtn.className = 'secondary-btn';
+    addAliasBtn.textContent = 'Add';
+    addAliasForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const val = aliasInput.value.trim();
+      if (!val) return;
+      await ensureLoverNode(spec);
+      const ok = await apiAddAlias(spec.id, val);
+      aliasInput.value = '';
+      if (ok) showToast(`Added nickname "${val}" → ${node.title}`);
+    });
+    addAliasForm.append(aliasInput, addAliasBtn);
+
+    card.append(badge, nameLabel, aboutLabel, saveProfileBtn, aliasHeading, chips, addAliasForm);
+    profileGridEl.appendChild(card);
+  }
+}
+
 async function syncAllViews() {
   renderRefineList();
+  renderProfileView();
   renderAttached();
   renderPostHighlights();
   renderComposerMap();
@@ -2700,17 +2832,19 @@ async function syncAllViews() {
 }
 
 function setActiveTab(name) {
-  const showRefine = name === 'refine';
-  viewCapture.hidden = showRefine;
-  viewRefine.hidden = !showRefine;
+  viewCapture.hidden = name !== 'capture';
+  if (viewProfile) viewProfile.hidden = name !== 'profile';
+  viewRefine.hidden = name !== 'refine';
   for (const btn of tabButtons) {
     const active = btn.dataset.tab === name;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   }
-  if (showRefine) {
+  if (name === 'refine') {
     renderRefineList();
     refreshTomlPreviewIfOpen();
+  } else if (name === 'profile') {
+    renderProfileView();
   } else {
     refreshSuggestions();
   }
