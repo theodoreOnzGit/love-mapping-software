@@ -35,6 +35,8 @@ const viewRefine = document.getElementById('view-refine');
 const aliasCountBadge = document.getElementById('alias-count-badge');
 
 // Composer elements
+const composerHeadingEl = document.getElementById('composer-heading');
+const cancelEditBtnEl = document.getElementById('cancel-edit-btn');
 const postTextEl = document.getElementById('post-text');
 const postHighlightsEl = document.getElementById('post-highlights');
 const linkSearchEl = document.getElementById('link-search');
@@ -898,8 +900,37 @@ function renderFeed(posts) {
     editBtn.className = 'secondary-btn small-btn';
     editBtn.textContent = 'Edit';
     editBtn.addEventListener('click', () => {
-      editingPostId = editingPostId === post.id ? null : post.id;
-      renderFeed(postsCache);
+      editingPostId = post.id;
+      composerHeadingEl.textContent = 'Edit Post';
+      postBtnEl.textContent = 'Update Post';
+      cancelEditBtnEl.hidden = false;
+
+      postTextEl.value = post.text || '';
+      memoryDateEl.value = post.date_label || todayIsoDate();
+      selectedPlaces = post.place_label
+        ? post.place_label.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+      memoryPlaceEl.value = '';
+      renderPlaceChips();
+      visibilityEl.checked = post.visibility === 'public';
+      visibilityLabelEl.textContent = visibilityEl.checked
+        ? 'Public (Wedding Site)'
+        : 'Private (Encrypted)';
+      attachedNodes = [...(post.linked_nodes || [])];
+      pendingEdges = (postEdgesById[post.id] || post.edges || []).map((e) => ({
+        from: e.from,
+        to: e.to,
+        kind: e.kind,
+        note: e.note || null,
+      }));
+      dismissedProposedEdges = new Set();
+      pendingAliasMerges = [];
+      renderAttached();
+      renderPostHighlights();
+      renderComposerMap();
+      refreshSuggestions();
+      postTextEl.focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
     const delBtn = document.createElement('button');
@@ -930,51 +961,10 @@ function renderFeed(posts) {
 
     card.appendChild(header);
 
-    if (editingPostId === post.id) {
-      const editBox = document.createElement('div');
-      editBox.className = 'post-edit-box';
-      const ta = document.createElement('textarea');
-      ta.rows = 3;
-      ta.value = post.text;
-      const btnRow = document.createElement('div');
-      btnRow.className = 'post-actions';
-      const saveEditBtn = document.createElement('button');
-      saveEditBtn.type = 'button';
-      saveEditBtn.className = 'primary-btn small-btn';
-      saveEditBtn.textContent = 'Save';
-      saveEditBtn.addEventListener('click', async () => {
-        const nextText = ta.value.trim();
-        if (!nextText) return;
-        editingPostId = null;
-        if (invoke) {
-          await invoke('update_post', { postId: post.id, text: nextText });
-          const nextPosts = await invoke('list_posts');
-          renderFeed(nextPosts);
-        } else {
-          const target = localPosts.find((p) => p.id === post.id);
-          if (target) target.text = nextText;
-          saveLocalPosts(localPosts);
-          renderFeed(localPosts);
-        }
-        showToast('Post updated');
-      });
-      const cancelEditBtn = document.createElement('button');
-      cancelEditBtn.type = 'button';
-      cancelEditBtn.className = 'secondary-btn small-btn';
-      cancelEditBtn.textContent = 'Cancel';
-      cancelEditBtn.addEventListener('click', () => {
-        editingPostId = null;
-        renderFeed(postsCache);
-      });
-      btnRow.append(saveEditBtn, cancelEditBtn);
-      editBox.append(ta, btnRow);
-      card.appendChild(editBox);
-    } else {
-      const body = document.createElement('p');
-      body.className = 'post-text';
-      body.textContent = post.text;
-      card.appendChild(body);
-    }
+    const body = document.createElement('p');
+    body.className = 'post-text';
+    body.textContent = post.text;
+    card.appendChild(body);
 
     const linksWrap = document.createElement('div');
     linksWrap.className = 'attached-links';
@@ -2289,7 +2279,8 @@ postBtnEl.addEventListener('click', async () => {
     }
   }
 
-  const postId = `post-${Date.now()}`;
+  const isEditing = Boolean(editingPostId);
+  const postId = isEditing ? editingPostId : `post-${Date.now()}`;
   if (savedUserEdges.length > 0) {
     postEdgesById[postId] = savedUserEdges;
   }
@@ -2310,7 +2301,24 @@ postBtnEl.addEventListener('click', async () => {
     linked_nodes: [...attachedNodes],
   };
 
-  if (invoke) {
+  if (isEditing) {
+    if (invoke) {
+      await invoke('update_post', { postId, text });
+      const posts = await invoke('list_posts');
+      renderFeed(posts);
+    } else {
+      const target = localPosts.find((p) => p.id === postId);
+      if (target) {
+        target.text = post.text;
+        target.date_label = post.date_label;
+        target.place_label = post.place_label;
+        target.visibility = post.visibility;
+        target.linked_nodes = post.linked_nodes;
+      }
+      saveLocalPosts(localPosts);
+      renderFeed(localPosts);
+    }
+  } else if (invoke) {
     await invoke('create_post', { post });
     const posts = await invoke('list_posts');
     renderFeed(posts);
@@ -2319,6 +2327,11 @@ postBtnEl.addEventListener('click', async () => {
     saveLocalPosts(localPosts);
     renderFeed(localPosts);
   }
+
+  editingPostId = null;
+  composerHeadingEl.textContent = 'New Post';
+  postBtnEl.textContent = 'Save Memory';
+  cancelEditBtnEl.hidden = true;
 
   postTextEl.value = '';
   linkSearchEl.value = '';
@@ -2401,6 +2414,27 @@ document.addEventListener('keydown', (e) => {
   el.value = val.slice(0, cutFrom) + val.slice(end);
   el.setSelectionRange(cutFrom, cutFrom);
   el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+cancelEditBtnEl.addEventListener('click', () => {
+  editingPostId = null;
+  composerHeadingEl.textContent = 'New Post';
+  postBtnEl.textContent = 'Save Memory';
+  cancelEditBtnEl.hidden = true;
+  postTextEl.value = '';
+  linkSearchEl.value = '';
+  memoryDateEl.value = todayIsoDate();
+  memoryPlaceEl.value = '';
+  selectedPlaces = [];
+  renderPlaceChips();
+  attachedNodes = [];
+  pendingEdges = [];
+  dismissedProposedEdges = new Set();
+  pendingAliasMerges = [];
+  renderAttached();
+  renderPostHighlights();
+  renderComposerMap();
+  refreshSuggestions();
 });
 
 placeFieldEl.addEventListener('click', () => memoryPlaceEl.focus());
