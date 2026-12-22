@@ -2942,7 +2942,7 @@ function renderProfileView() {
     saveProfileBtn.type = 'button';
     saveProfileBtn.className = 'primary-btn small-btn';
     saveProfileBtn.style.alignSelf = 'flex-start';
-    saveProfileBtn.textContent = `Save ${spec.role}`;
+    saveProfileBtn.textContent = 'Save';
     saveProfileBtn.addEventListener('click', async () => {
       await ensureLoverNode(spec);
       const nextTitle = nameInput.value.trim() || spec.defaultTitle;
