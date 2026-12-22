@@ -159,17 +159,32 @@
           <input
             type="search"
             id="refine-filter"
-            placeholder="Filter nodes, summaries, or aliases..."
+            placeholder="Fuzzy find in glossary..."
           />
 
-          <div class="refine-filters" role="group" aria-label="Quick node filters">
-            <button type="button" class="filter-pill active" data-filter="all">
+          <div class="refine-filters" role="tablist" aria-label="Glossary sections">
+            <button type="button" class="filter-pill glossary-tab active" data-glossary-tab="nodes">
+              Nodes &amp; Aliases <span class="filter-count" id="glossary-count-nodes">0</span>
+            </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="common">
+              Common Words <span class="filter-count" id="glossary-count-common">0</span>
+            </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="connectors">
+              Connectors <span class="filter-count" id="glossary-count-connectors">0</span>
+            </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="permanent">
+              Permanent <span class="filter-count" id="glossary-count-permanent">0</span>
+            </button>
+          </div>
+
+          <div id="nodes-subfilters" class="refine-filters" role="group" aria-label="Quick node filters">
+            <button type="button" class="filter-pill node-filter-pill active" data-filter="all">
               All <span class="filter-count" id="filter-count-all">0</span>
             </button>
-            <button type="button" class="filter-pill" data-filter="no-aliases">
+            <button type="button" class="filter-pill node-filter-pill" data-filter="no-aliases">
               No aliases yet <span class="filter-count" id="filter-count-none">0</span>
             </button>
-            <button type="button" class="filter-pill" data-filter="unused">
+            <button type="button" class="filter-pill node-filter-pill" data-filter="unused">
               Has unused <span class="filter-count" id="filter-count-unused">0</span>
             </button>
           </div>
@@ -189,45 +204,47 @@
           <pre id="toml-preview" class="toml-preview" hidden></pre>
         </section>
 
-        <section class="card dictionary-card" aria-label="Backend dictionary">
-          <div class="dictionary-grid">
-            <div class="dictionary-col">
-              <h3>Common Words <span class="muted">common_words.toml</span></h3>
-              <form id="add-common-word-form" class="add-alias-form">
-                <input
-                  type="text"
-                  id="common-word-input"
-                  class="add-alias-input"
-                  placeholder="+ Add common word (e.g. actually)..."
-                />
-                <button type="submit" class="secondary-btn">Add</button>
-              </form>
-              <div id="common-words-list" class="alias-chips"></div>
-            </div>
-
-            <div class="dictionary-col">
-              <h3>Custom Connectors <span class="muted">predicates_en.toml</span></h3>
-              <form id="add-connector-form" class="add-alias-form">
-                <input
-                  type="text"
-                  id="connector-phrase-input"
-                  class="add-alias-input"
-                  placeholder="+ Add connector (e.g. met at)..."
-                />
-                <select id="connector-kind-select" class="connector-select" aria-label="Relation kind">
-                  <option value="relates_to">relates to</option>
-                  <option value="alias_of">alias of</option>
-                  <option value="caused_by">caused by</option>
-                  <option value="supported_by">supported by</option>
-                  <option value="solved_by">solved by</option>
-                </select>
-                <button type="submit" class="secondary-btn">Add</button>
-              </form>
-              <div id="custom-connectors-list" class="alias-chips"></div>
-            </div>
+        <section id="glossary-panel-common" class="card dictionary-card" aria-label="Common words" hidden>
+          <div class="dictionary-col">
+            <h3>Common Words <span class="muted">common_words.toml</span></h3>
+            <form id="add-common-word-form" class="add-alias-form">
+              <input
+                type="text"
+                id="common-word-input"
+                class="add-alias-input"
+                placeholder="+ Add common word (e.g. actually)..."
+              />
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="common-words-list" class="alias-chips"></div>
           </div>
+        </section>
 
-          <div class="dictionary-col" style="margin-top: 1rem;">
+        <section id="glossary-panel-connectors" class="card dictionary-card" aria-label="Custom connectors" hidden>
+          <div class="dictionary-col">
+            <h3>Custom Connectors <span class="muted">predicates_en.toml</span></h3>
+            <form id="add-connector-form" class="add-alias-form">
+              <input
+                type="text"
+                id="connector-phrase-input"
+                class="add-alias-input"
+                placeholder="+ Add connector (e.g. met at)..."
+              />
+              <select id="connector-kind-select" class="connector-select" aria-label="Relation kind">
+                <option value="relates_to">relates to</option>
+                <option value="alias_of">alias of</option>
+                <option value="caused_by">caused by</option>
+                <option value="supported_by">supported by</option>
+                <option value="solved_by">solved by</option>
+              </select>
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="custom-connectors-list" class="alias-chips"></div>
+          </div>
+        </section>
+
+        <section id="glossary-panel-permanent" class="card dictionary-card" aria-label="Permanent connections" hidden>
+          <div class="dictionary-col">
             <h3>Permanent Connections <span class="muted">standard.toml</span></h3>
             <div id="standard-edges-list" class="composer-map-edges"></div>
           </div>

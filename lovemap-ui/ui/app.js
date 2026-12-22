@@ -66,9 +66,18 @@ const visibilityLabelEl = document.getElementById('visibility-label');
 const postBtnEl = document.getElementById('post-btn');
 const feedEl = document.getElementById('feed');
 
-// Refine elements
+// Refine / Glossary elements
 const refineFilterEl = document.getElementById('refine-filter');
-const refineFilterButtons = Array.from(document.querySelectorAll('.filter-pill'));
+const glossaryTabButtons = Array.from(document.querySelectorAll('.glossary-tab'));
+const glossaryCountNodesEl = document.getElementById('glossary-count-nodes');
+const glossaryCountCommonEl = document.getElementById('glossary-count-common');
+const glossaryCountConnectorsEl = document.getElementById('glossary-count-connectors');
+const glossaryCountPermanentEl = document.getElementById('glossary-count-permanent');
+const nodesSubfiltersEl = document.getElementById('nodes-subfilters');
+const glossaryPanelCommonEl = document.getElementById('glossary-panel-common');
+const glossaryPanelConnectorsEl = document.getElementById('glossary-panel-connectors');
+const glossaryPanelPermanentEl = document.getElementById('glossary-panel-permanent');
+const refineFilterButtons = Array.from(document.querySelectorAll('.node-filter-pill'));
 const filterCountAllEl = document.getElementById('filter-count-all');
 const filterCountNoneEl = document.getElementById('filter-count-none');
 const filterCountUnusedEl = document.getElementById('filter-count-unused');
@@ -130,6 +139,7 @@ let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let selectedPlaces = []; // Gmail/Outlook-style place chips
 let draggedMapKey = null;
+let activeGlossaryTab = 'nodes'; // 'nodes' | 'common' | 'connectors' | 'permanent'
 let refineFilterMode = 'all'; // 'all' | 'no-aliases' | 'unused'
 let editingNodeId = null;
 let editingAlias = null; // { nodeId, alias }
@@ -453,18 +463,58 @@ async function apiListStandardEdges() {
   return standardEdgesCache;
 }
 
+function fuzzyMatches(haystack, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  const h = String(haystack || '').toLowerCase();
+  if (h.includes(q)) return true;
+  let qi = 0;
+  for (let hi = 0; hi < h.length && qi < q.length; hi += 1) {
+    if (h[hi] === q[qi]) qi += 1;
+  }
+  return qi === q.length;
+}
+
+function setGlossaryTab(tab) {
+  activeGlossaryTab = tab;
+  for (const btn of glossaryTabButtons) {
+    btn.classList.toggle('active', btn.dataset.glossaryTab === tab);
+  }
+  if (nodesSubfiltersEl) nodesSubfiltersEl.hidden = tab !== 'nodes';
+  if (refineNodeListEl) refineNodeListEl.hidden = tab !== 'nodes';
+  if (glossaryPanelCommonEl) glossaryPanelCommonEl.hidden = tab !== 'common';
+  if (glossaryPanelConnectorsEl) glossaryPanelConnectorsEl.hidden = tab !== 'connectors';
+  if (glossaryPanelPermanentEl) glossaryPanelPermanentEl.hidden = tab !== 'permanent';
+  renderRefineList();
+  renderDictionaryLists();
+  renderStandardEdgesList();
+}
+
 function renderStandardEdgesList() {
   if (!standardEdgesListEl) return;
+  if (glossaryCountPermanentEl) {
+    glossaryCountPermanentEl.textContent = String(standardEdgesCache.length);
+  }
+  const q = refineFilterEl.value.trim();
+  const visibleEdges = standardEdgesCache.filter((edge) => {
+    const fromTitle = nodeById(edge.from)?.title || edge.from;
+    const toTitle = nodeById(edge.to)?.title || edge.to;
+    const label = `${fromTitle} ${edge.note || edge.kind} ${toTitle}`;
+    return fuzzyMatches(label, q);
+  });
   standardEdgesListEl.innerHTML = '';
-  if (standardEdgesCache.length === 0) {
+  if (visibleEdges.length === 0) {
     const empty = document.createElement('span');
     empty.className = 'muted';
-    empty.textContent = 'No permanent connections yet — click "Save connections permanent" on a post.';
+    empty.textContent =
+      standardEdgesCache.length === 0
+        ? 'No permanent connections yet — click "Save connections permanent" on a post.'
+        : 'No permanent connections match your search.';
     standardEdgesListEl.appendChild(empty);
     return;
   }
 
-  for (const edge of standardEdgesCache) {
+  for (const edge of visibleEdges) {
     const pill = document.createElement('span');
     pill.className = 'map-edge-pill is-confirmed';
 
@@ -677,15 +727,27 @@ async function apiRemoveCustomConnector(phrase) {
 
 function renderDictionaryLists() {
   if (!commonWordsListEl || !customConnectorsListEl) return;
+  const q = refineFilterEl.value.trim();
 
+  if (glossaryCountCommonEl) {
+    glossaryCountCommonEl.textContent = String(commonWordsCache.length);
+  }
+  if (glossaryCountConnectorsEl) {
+    glossaryCountConnectorsEl.textContent = String(customConnectorsCache.length);
+  }
+
+  const visibleCommon = commonWordsCache.filter((w) => fuzzyMatches(w, q));
   commonWordsListEl.innerHTML = '';
-  if (commonWordsCache.length === 0) {
+  if (visibleCommon.length === 0) {
     const empty = document.createElement('span');
     empty.className = 'muted';
-    empty.textContent = 'No custom common words yet.';
+    empty.textContent =
+      commonWordsCache.length === 0
+        ? 'No custom common words yet.'
+        : 'No common words match your search.';
     commonWordsListEl.appendChild(empty);
   } else {
-    for (const w of commonWordsCache) {
+    for (const w of visibleCommon) {
       const chip = document.createElement('span');
       chip.className = 'alias-chip';
 
@@ -733,14 +795,20 @@ function renderDictionaryLists() {
     }
   }
 
+  const visibleConnectors = customConnectorsCache.filter((c) =>
+    fuzzyMatches(`${c.phrase} ${c.kind}`, q)
+  );
   customConnectorsListEl.innerHTML = '';
-  if (customConnectorsCache.length === 0) {
+  if (visibleConnectors.length === 0) {
     const empty = document.createElement('span');
     empty.className = 'muted';
-    empty.textContent = 'No custom connectors yet.';
+    empty.textContent =
+      customConnectorsCache.length === 0
+        ? 'No custom connectors yet.'
+        : 'No custom connectors match your search.';
     customConnectorsListEl.appendChild(empty);
   } else {
-    for (const c of customConnectorsCache) {
+    for (const c of visibleConnectors) {
       const chip = document.createElement('span');
       chip.className = 'alias-chip';
 
@@ -1397,18 +1465,28 @@ function showCollisionHint(feedbackEl, owner, targetNode, term, onMove) {
 }
 
 function renderRefineList() {
-  const filter = refineFilterEl.value.trim().toLowerCase();
-  const aliasCount = totalAliasCount();
-  aliasCountBadge.textContent = String(aliasCount);
-  refineStatsEl.textContent = `${nodesCache.length} node${nodesCache.length === 1 ? '' : 's'} · ${aliasCount} alias${aliasCount === 1 ? '' : 'es'}`;
+  const filter = refineFilterEl.value.trim();
+  const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
+  const connectorSet = new Set(customConnectorsCache.map((c) => c.phrase.toLowerCase()));
+  const visibleNodesPool = nodesCache.filter((node) => {
+    const t = node.title.trim().toLowerCase();
+    return !commonSet.has(t) && !connectorSet.has(t);
+  });
 
-  const noAliasesCount = nodesCache.filter((n) => !n.aliases || n.aliases.length === 0).length;
-  const unusedCount = nodesCache.filter((n) => nodeHasUnusedAlias(n)).length;
-  filterCountAllEl.textContent = String(nodesCache.length);
+  const aliasCount = visibleNodesPool.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
+  aliasCountBadge.textContent = String(aliasCount);
+  if (glossaryCountNodesEl) {
+    glossaryCountNodesEl.textContent = String(visibleNodesPool.length);
+  }
+  refineStatsEl.textContent = `${visibleNodesPool.length} node${visibleNodesPool.length === 1 ? '' : 's'} · ${aliasCount} alias${aliasCount === 1 ? '' : 'es'}`;
+
+  const noAliasesCount = visibleNodesPool.filter((n) => !n.aliases || n.aliases.length === 0).length;
+  const unusedCount = visibleNodesPool.filter((n) => nodeHasUnusedAlias(n)).length;
+  filterCountAllEl.textContent = String(visibleNodesPool.length);
   filterCountNoneEl.textContent = String(noAliasesCount);
   filterCountUnusedEl.textContent = String(unusedCount);
 
-  const filtered = nodesCache.filter((node) => {
+  const filtered = visibleNodesPool.filter((node) => {
     if (refineFilterMode === 'no-aliases' && node.aliases && node.aliases.length > 0) {
       return false;
     }
@@ -1417,10 +1495,10 @@ function renderRefineList() {
     }
     if (!filter) return true;
     return (
-      node.title.toLowerCase().includes(filter) ||
-      node.id.toLowerCase().includes(filter) ||
-      (node.summary || '').toLowerCase().includes(filter) ||
-      (node.aliases || []).some((a) => a.toLowerCase().includes(filter))
+      fuzzyMatches(node.title, filter) ||
+      fuzzyMatches(node.id, filter) ||
+      fuzzyMatches(node.summary || '', filter) ||
+      (node.aliases || []).some((a) => fuzzyMatches(a, filter))
     );
   });
 
@@ -2514,7 +2592,15 @@ postTextEl.addEventListener('scroll', () => {
   postHighlightsEl.scrollTop = postTextEl.scrollTop;
 });
 linkSearchEl.addEventListener('input', refreshSuggestions);
-refineFilterEl.addEventListener('input', renderRefineList);
+refineFilterEl.addEventListener('input', () => {
+  renderRefineList();
+  renderDictionaryLists();
+  renderStandardEdgesList();
+});
+
+for (const btn of glossaryTabButtons) {
+  btn.addEventListener('click', () => setGlossaryTab(btn.dataset.glossaryTab || 'nodes'));
+}
 
 for (const btn of refineFilterButtons) {
   btn.addEventListener('click', () => {
