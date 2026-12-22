@@ -68,6 +68,7 @@ const importZipInputEl = document.getElementById('import-zip-input');
 const visibilityEl = document.getElementById('visibility-public');
 const visibilityLabelEl = document.getElementById('visibility-label');
 const postBtnEl = document.getElementById('post-btn');
+const saveAllPermanentBtnEl = document.getElementById('save-all-permanent-btn');
 const feedEl = document.getElementById('feed');
 
 // Refine / Glossary elements
@@ -1276,8 +1277,26 @@ function exitEditMode() {
   renderFeed(postsCache);
 }
 
+function getAllUnsavedUserEdges() {
+  const all = [];
+  for (const post of postsCache) {
+    const edges = postEdgesById[post.id] || post.edges || [];
+    for (const e of edges) {
+      all.push(e);
+    }
+  }
+  return all;
+}
+
+function updateSaveAllPermanentButton() {
+  if (!saveAllPermanentBtnEl) return;
+  const count = getAllUnsavedUserEdges().length;
+  saveAllPermanentBtnEl.disabled = count === 0;
+}
+
 function renderFeed(posts) {
   postsCache = Array.isArray(posts) ? posts : [];
+  updateSaveAllPermanentButton();
   // Keep composer safe before clearing feedEl
   restoreComposerHome();
   feedEl.innerHTML = '';
@@ -1313,14 +1332,18 @@ function renderFeed(posts) {
       permBtn.addEventListener('click', async () => {
         if (invoke) {
           const count = await invoke('promote_edges_to_standard', { edges: userEdges });
+          delete postEdgesById[post.id];
           await apiListStandardEdges();
           renderStandardEdgesList();
+          renderFeed(postsCache);
           showToast(
             count > 0
               ? `Saved ${count} connection${count === 1 ? '' : 's'} to standard.toml`
               : 'Connections already in standard.toml'
           );
         } else {
+          delete postEdgesById[post.id];
+          renderFeed(postsCache);
           showToast(`Promoted ${userEdges.length} connection(s) to standard pack (preview)`);
         }
       });
@@ -3354,6 +3377,29 @@ document.addEventListener('keydown', (e) => {
 });
 
 cancelEditBtnEl.addEventListener('click', exitEditMode);
+
+if (saveAllPermanentBtnEl) {
+  saveAllPermanentBtnEl.addEventListener('click', async () => {
+    const allEdges = getAllUnsavedUserEdges();
+    if (allEdges.length === 0) return;
+    if (invoke) {
+      const count = await invoke('promote_edges_to_standard', { edges: allEdges });
+      postEdgesById = {};
+      await apiListStandardEdges();
+      renderStandardEdgesList();
+      renderFeed(postsCache);
+      showToast(
+        count > 0
+          ? `Saved ${count} connection${count === 1 ? '' : 's'} to standard.toml`
+          : 'All connections already in standard.toml'
+      );
+    } else {
+      postEdgesById = {};
+      renderFeed(postsCache);
+      showToast(`Promoted ${allEdges.length} connection(s) to standard pack (preview)`);
+    }
+  });
+}
 
 placeFieldEl.addEventListener('click', () => memoryPlaceEl.focus());
 
