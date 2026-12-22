@@ -220,9 +220,83 @@ pub struct Pack {
     pub edges: Vec<Edge>,
 }
 
+impl Pack {
+    /// Add an alias to a node (case-insensitive dedup against title and existing aliases).
+    /// Returns `true` if the alias was added.
+    pub fn add_alias(&mut self, node_id: &str, alias: &str) -> bool {
+        let trimmed = alias.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(node) = self.nodes.iter_mut().find(|n| n.id == node_id) else {
+            return false;
+        };
+        if node.title.eq_ignore_ascii_case(trimmed)
+            || node.aliases.iter().any(|a| a.eq_ignore_ascii_case(trimmed))
+        {
+            return false;
+        }
+        node.aliases.push(String::from(trimmed));
+        true
+    }
+
+    /// Remove an alias from a node (case-insensitive match).
+    /// Returns `true` if an alias was removed.
+    pub fn remove_alias(&mut self, node_id: &str, alias: &str) -> bool {
+        let trimmed = alias.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(node) = self.nodes.iter_mut().find(|n| n.id == node_id) else {
+            return false;
+        };
+        let before = node.aliases.len();
+        node.aliases.retain(|a| !a.eq_ignore_ascii_case(trimmed));
+        node.aliases.len() != before
+    }
+
+    /// Refine an existing alias in place, preserving list order.
+    /// Allows casing-only updates (e.g., `"mrt"` -> `"MRT"`) while preventing duplicates.
+    /// Returns `true` if the alias was updated.
+    pub fn rename_alias(&mut self, node_id: &str, old_alias: &str, new_alias: &str) -> bool {
+        let old_trimmed = old_alias.trim();
+        let new_trimmed = new_alias.trim();
+        if old_trimmed.is_empty() || new_trimmed.is_empty() {
+            return false;
+        }
+        let Some(node) = self.nodes.iter_mut().find(|n| n.id == node_id) else {
+            return false;
+        };
+        let Some(idx) = node
+            .aliases
+            .iter()
+            .position(|a| a.eq_ignore_ascii_case(old_trimmed))
+        else {
+            return false;
+        };
+        let casing_only = old_trimmed.eq_ignore_ascii_case(new_trimmed);
+        if !casing_only
+            && (node.title.eq_ignore_ascii_case(new_trimmed)
+                || node
+                    .aliases
+                    .iter()
+                    .enumerate()
+                    .any(|(i, a)| i != idx && a.eq_ignore_ascii_case(new_trimmed)))
+        {
+            return false;
+        }
+        if node.aliases[idx] == new_trimmed {
+            return false;
+        }
+        node.aliases[idx] = String::from(new_trimmed);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use alloc::string::ToString;
+    use alloc::vec;
     use super::*;
 
     #[test]
@@ -244,5 +318,50 @@ mod tests {
 
         node.clear_picture();
         assert!(!node.has_picture());
+    }
+
+    #[test]
+    fn pack_alias_add_rename_and_remove_stay_deduplicated() {
+        let mut pack = Pack {
+            id: "personal".to_string(),
+            scope: None,
+            nodes: vec![Node::new(
+                "love:kovan".to_string(),
+                "Kovan".to_string(),
+                vec!["mrt".to_string()],
+                "First dinner spot".to_string(),
+            )],
+            edges: Vec::new(),
+        };
+
+        assert!(!pack.add_alias("love:kovan", "kovan"));
+        assert!(!pack.add_alias("love:kovan", "MRT"));
+        assert!(!pack.add_alias("love:kovan", "   "));
+        assert!(pack.add_alias("love:kovan", "  Kovan MRT  "));
+        assert_eq!(
+            pack.nodes[0].aliases,
+            vec!["mrt".to_string(), "Kovan MRT".to_string()]
+        );
+
+        // Casing-only refinement works in place
+        assert!(pack.rename_alias("love:kovan", "mrt", "MRT"));
+        assert_eq!(
+            pack.nodes[0].aliases,
+            vec!["MRT".to_string(), "Kovan MRT".to_string()]
+        );
+
+        // Renaming to title or duplicate alias is rejected
+        assert!(!pack.rename_alias("love:kovan", "MRT", "Kovan"));
+        assert!(!pack.rename_alias("love:kovan", "MRT", "kovan mrt"));
+
+        assert!(pack.rename_alias("love:kovan", "Kovan MRT", "Heartland Mall"));
+        assert_eq!(
+            pack.nodes[0].aliases,
+            vec!["MRT".to_string(), "Heartland Mall".to_string()]
+        );
+
+        assert!(pack.remove_alias("love:kovan", "mrt"));
+        assert!(!pack.remove_alias("love:kovan", "mrt"));
+        assert_eq!(pack.nodes[0].aliases, vec!["Heartland Mall".to_string()]);
     }
 }

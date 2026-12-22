@@ -4,8 +4,8 @@ use std::path::Path;
 
 use kg_client::capture::{LinkSuggestion, MemoryPost};
 use kg_client::picture;
-use kg_client::runtime::{ClientHandle, ClientRuntime};
-use kg_core::model::{Pack, PictureAddress};
+use kg_client::runtime::{ClientHandle, ClientRuntime, ImportSummary};
+use kg_core::model::{Node, Pack, PictureAddress};
 use tauri::State;
 
 struct AppState {
@@ -15,6 +15,41 @@ struct AppState {
 #[tauri::command]
 fn suggest_links(state: State<'_, AppState>, post_text: String, query: String) -> Vec<LinkSuggestion> {
     state.client.suggest_links(post_text, query)
+}
+
+#[tauri::command]
+fn list_nodes(state: State<'_, AppState>) -> Vec<Node> {
+    state.client.list_nodes()
+}
+
+#[tauri::command]
+fn add_alias(state: State<'_, AppState>, node_id: String, alias: String) -> bool {
+    state.client.add_alias(node_id, alias)
+}
+
+#[tauri::command]
+fn remove_alias(state: State<'_, AppState>, node_id: String, alias: String) -> bool {
+    state.client.remove_alias(node_id, alias)
+}
+
+#[tauri::command]
+fn rename_alias(
+    state: State<'_, AppState>,
+    node_id: String,
+    old_alias: String,
+    new_alias: String,
+) -> bool {
+    state.client.rename_alias(node_id, old_alias, new_alias)
+}
+
+#[tauri::command]
+fn export_pack_toml(state: State<'_, AppState>) -> Result<String, String> {
+    state.client.export_pack_toml()
+}
+
+#[tauri::command]
+fn import_pack_toml(state: State<'_, AppState>, toml: String) -> Result<ImportSummary, String> {
+    state.client.import_pack_toml(toml)
 }
 
 #[tauri::command]
@@ -51,6 +86,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             suggest_links,
+            list_nodes,
+            add_alias,
+            remove_alias,
+            rename_alias,
+            export_pack_toml,
+            import_pack_toml,
             create_post,
             list_posts,
             load_picture_blob,

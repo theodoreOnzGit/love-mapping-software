@@ -2,10 +2,19 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use kg_core::matcher::SymbolTable;
-use kg_core::model::Pack;
+use kg_core::model::{Node, Pack};
+use kg_core::pack::{parse_pack_toml, serialize_pack_toml};
 use kg_core::validate::{ValidationError, validate_pack};
+use serde::{Deserialize, Serialize};
 
 use crate::capture::{LinkSuggestion, MemoryPost, suggest_links};
+
+/// Result summary returned when merging an imported TOML pack into the live runtime.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportSummary {
+    pub nodes_added: usize,
+    pub aliases_added: usize,
+}
 
 /// Requests sent from the Client Worker thread to the dedicated LSP Backend thread.
 enum BackendRequest {
@@ -13,6 +22,32 @@ enum BackendRequest {
         post_text: String,
         query: String,
         reply: Sender<Vec<LinkSuggestion>>,
+    },
+    ListNodes {
+        reply: Sender<Vec<Node>>,
+    },
+    AddAlias {
+        node_id: String,
+        alias: String,
+        reply: Sender<bool>,
+    },
+    RemoveAlias {
+        node_id: String,
+        alias: String,
+        reply: Sender<bool>,
+    },
+    RenameAlias {
+        node_id: String,
+        old_alias: String,
+        new_alias: String,
+        reply: Sender<bool>,
+    },
+    ExportPackToml {
+        reply: Sender<Result<String, String>>,
+    },
+    ImportPackToml {
+        toml: String,
+        reply: Sender<Result<ImportSummary, String>>,
     },
     Validate {
         reply: Sender<Vec<ValidationError>>,
@@ -26,6 +61,32 @@ pub enum ClientCommand {
         post_text: String,
         query: String,
         reply: Sender<Vec<LinkSuggestion>>,
+    },
+    ListNodes {
+        reply: Sender<Vec<Node>>,
+    },
+    AddAlias {
+        node_id: String,
+        alias: String,
+        reply: Sender<bool>,
+    },
+    RemoveAlias {
+        node_id: String,
+        alias: String,
+        reply: Sender<bool>,
+    },
+    RenameAlias {
+        node_id: String,
+        old_alias: String,
+        new_alias: String,
+        reply: Sender<bool>,
+    },
+    ExportPackToml {
+        reply: Sender<Result<String, String>>,
+    },
+    ImportPackToml {
+        toml: String,
+        reply: Sender<Result<ImportSummary, String>>,
     },
     CreatePost {
         post: MemoryPost,
@@ -62,6 +123,81 @@ impl ClientHandle {
             return Vec::new();
         }
         rx.recv().unwrap_or_default()
+    }
+
+    pub fn list_nodes(&self) -> Vec<Node> {
+        let (reply, rx) = mpsc::channel();
+        if self.tx.send(ClientCommand::ListNodes { reply }).is_err() {
+            return Vec::new();
+        }
+        rx.recv().unwrap_or_default()
+    }
+
+    pub fn add_alias(&self, node_id: String, alias: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::AddAlias {
+                node_id,
+                alias,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn remove_alias(&self, node_id: String, alias: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveAlias {
+                node_id,
+                alias,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn rename_alias(&self, node_id: String, old_alias: String, new_alias: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RenameAlias {
+                node_id,
+                old_alias,
+                new_alias,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn export_pack_toml(&self) -> Result<String, String> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(ClientCommand::ExportPackToml { reply })
+            .map_err(|_| "client runtime stopped".to_string())?;
+        rx.recv()
+            .unwrap_or_else(|_| Err("backend reply channel closed".to_string()))
+    }
+
+    pub fn import_pack_toml(&self, toml: String) -> Result<ImportSummary, String> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(ClientCommand::ImportPackToml { toml, reply })
+            .map_err(|_| "client runtime stopped".to_string())?;
+        rx.recv()
+            .unwrap_or_else(|_| Err("backend reply channel closed".to_string()))
     }
 
     pub fn create_post(&self, post: MemoryPost) -> Option<MemoryPost> {
@@ -138,8 +274,41 @@ impl Drop for ClientRuntime {
     }
 }
 
-fn run_backend_loop(pack: Pack, rx: Receiver<BackendRequest>) {
-    let symbols = SymbolTable::build(&pack);
+fn merge_imported_pack(target: &mut Pack, incoming: Pack) -> ImportSummary {
+    let mut nodes_added = 0usize;
+    let mut aliases_added = 0usize;
+
+    for node in incoming.nodes {
+        if let Some(existing) = target.nodes.iter().find(|n| n.id == node.id) {
+            let id = existing.id.clone();
+            for alias in node.aliases {
+                if target.add_alias(&id, &alias) {
+                    aliases_added += 1;
+                }
+            }
+        } else {
+            let id = node.id.clone();
+            let incoming_aliases = node.aliases.clone();
+            let mut clean = node;
+            clean.aliases.clear();
+            target.nodes.push(clean);
+            nodes_added += 1;
+            for alias in incoming_aliases {
+                if target.add_alias(&id, &alias) {
+                    aliases_added += 1;
+                }
+            }
+        }
+    }
+
+    ImportSummary {
+        nodes_added,
+        aliases_added,
+    }
+}
+
+fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
+    let mut symbols = SymbolTable::build(&pack);
     while let Ok(req) = rx.recv() {
         match req {
             BackendRequest::SuggestLinks {
@@ -149,6 +318,59 @@ fn run_backend_loop(pack: Pack, rx: Receiver<BackendRequest>) {
             } => {
                 let hits = suggest_links(&pack, &symbols, &post_text, &query);
                 let _ = reply.send(hits);
+            }
+            BackendRequest::ListNodes { reply } => {
+                let _ = reply.send(pack.nodes.clone());
+            }
+            BackendRequest::AddAlias {
+                node_id,
+                alias,
+                reply,
+            } => {
+                let changed = pack.add_alias(&node_id, &alias);
+                if changed {
+                    symbols = SymbolTable::build(&pack);
+                }
+                let _ = reply.send(changed);
+            }
+            BackendRequest::RemoveAlias {
+                node_id,
+                alias,
+                reply,
+            } => {
+                let changed = pack.remove_alias(&node_id, &alias);
+                if changed {
+                    symbols = SymbolTable::build(&pack);
+                }
+                let _ = reply.send(changed);
+            }
+            BackendRequest::RenameAlias {
+                node_id,
+                old_alias,
+                new_alias,
+                reply,
+            } => {
+                let changed = pack.rename_alias(&node_id, &old_alias, &new_alias);
+                if changed {
+                    symbols = SymbolTable::build(&pack);
+                }
+                let _ = reply.send(changed);
+            }
+            BackendRequest::ExportPackToml { reply } => {
+                let res = serialize_pack_toml(&pack).map_err(|e| e.to_string());
+                let _ = reply.send(res);
+            }
+            BackendRequest::ImportPackToml { toml, reply } => {
+                let res = parse_pack_toml(&toml)
+                    .map(|incoming| {
+                        let summary = merge_imported_pack(&mut pack, incoming);
+                        if summary.nodes_added > 0 || summary.aliases_added > 0 {
+                            symbols = SymbolTable::build(&pack);
+                        }
+                        summary
+                    })
+                    .map_err(|e| e.to_string());
+                let _ = reply.send(res);
             }
             BackendRequest::Validate { reply } => {
                 let errs = validate_pack(&pack);
@@ -173,6 +395,50 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
                     query,
                     reply,
                 });
+            }
+            ClientCommand::ListNodes { reply } => {
+                let _ = backend.send(BackendRequest::ListNodes { reply });
+            }
+            ClientCommand::AddAlias {
+                node_id,
+                alias,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::AddAlias {
+                    node_id,
+                    alias,
+                    reply,
+                });
+            }
+            ClientCommand::RemoveAlias {
+                node_id,
+                alias,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::RemoveAlias {
+                    node_id,
+                    alias,
+                    reply,
+                });
+            }
+            ClientCommand::RenameAlias {
+                node_id,
+                old_alias,
+                new_alias,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::RenameAlias {
+                    node_id,
+                    old_alias,
+                    new_alias,
+                    reply,
+                });
+            }
+            ClientCommand::ExportPackToml { reply } => {
+                let _ = backend.send(BackendRequest::ExportPackToml { reply });
+            }
+            ClientCommand::ImportPackToml { toml, reply } => {
+                let _ = backend.send(BackendRequest::ImportPackToml { toml, reply });
             }
             ClientCommand::CreatePost { post, reply } => {
                 posts.insert(0, post.clone());
@@ -234,5 +500,101 @@ mod tests {
             .expect("post should be created");
         assert_eq!(created.id, "post-1");
         assert_eq!(rt.handle.list_posts().len(), 1);
+    }
+
+    #[test]
+    fn alias_refinement_rebuilds_matcher_and_round_trips_toml() {
+        let pack = Pack {
+            id: "personal".to_string(),
+            scope: None,
+            nodes: vec![Node::new(
+                "love:kovan".to_string(),
+                "Kovan".to_string(),
+                vec![],
+                "First dinner".to_string(),
+            )],
+            edges: Vec::new(),
+        };
+
+        let rt = ClientRuntime::start(pack);
+        assert!(
+            rt.handle
+                .suggest_links("Supper near heartland mall".to_string(), String::new())
+                .is_empty()
+        );
+
+        assert!(
+            rt.handle
+                .add_alias("love:kovan".to_string(), "heartland mall".to_string())
+        );
+        let hits = rt
+            .handle
+            .suggest_links("Supper near heartland mall".to_string(), String::new());
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].node_id, "love:kovan");
+
+        assert!(rt.handle.rename_alias(
+            "love:kovan".to_string(),
+            "heartland mall".to_string(),
+            "Kovan MRT".to_string()
+        ));
+        assert!(
+            rt.handle
+                .suggest_links("Supper near heartland mall".to_string(), String::new())
+                .is_empty()
+        );
+        assert_eq!(
+            rt.handle
+                .suggest_links("Met at Kovan MRT".to_string(), String::new())
+                .len(),
+            1
+        );
+
+        let exported = rt.handle.export_pack_toml().expect("export should succeed");
+        assert!(exported.contains("Kovan MRT"));
+
+        let incoming = r#"
+id = "backup"
+
+[[nodes]]
+id = "love:kovan"
+title = "Kovan"
+aliases = ["Kovan MRT", "supper spot"]
+summary = "First dinner"
+
+[[nodes]]
+id = "love:touch"
+title = "TOUCH Marriage Prep"
+aliases = ["TOUCH"]
+summary = "Course"
+"#;
+        let summary = rt
+            .handle
+            .import_pack_toml(incoming.to_string())
+            .expect("import should succeed");
+        assert_eq!(
+            summary,
+            ImportSummary {
+                nodes_added: 1,
+                aliases_added: 2,
+            }
+        );
+        assert_eq!(rt.handle.list_nodes().len(), 2);
+
+        assert_eq!(
+            rt.handle
+                .suggest_links("Meet at our supper spot".to_string(), String::new())
+                .len(),
+            1
+        );
+        assert!(
+            rt.handle
+                .remove_alias("love:kovan".to_string(), "supper spot".to_string())
+        );
+        assert!(
+            rt.handle
+                .suggest_links("Meet at our supper spot".to_string(), String::new())
+                .is_empty()
+        );
     }
 }
