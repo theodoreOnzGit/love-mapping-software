@@ -2814,9 +2814,17 @@ importTomlInput.addEventListener('change', async () => {
 exportFolderBtn.addEventListener('click', async () => {
   if (invoke) {
     try {
-      const dest = window.prompt('Export Love Map folder path:', 'lovemap-export');
+      let lastDir = 'lovemap-export';
+      try {
+        lastDir = localStorage.getItem('lovemap_export_folder_v1') || lastDir;
+      } catch {}
+      const dest = window.prompt('Export Love Map folder path:', lastDir);
       if (dest === null) return;
-      const msg = await invoke('export_pack_folder', { destDir: dest.trim() || null });
+      const chosen = dest.trim() || lastDir;
+      try {
+        localStorage.setItem('lovemap_export_folder_v1', chosen);
+      } catch {}
+      const msg = await invoke('export_pack_folder', { destDir: chosen });
       showToast(msg);
     } catch (err) {
       showToast(`Export folder failed: ${err}`);
