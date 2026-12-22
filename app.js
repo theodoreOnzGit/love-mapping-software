@@ -1608,69 +1608,125 @@ function renderComposerMap() {
     const fromSpan = document.createElement('span');
     fromSpan.textContent = labelByKey.get(edge.from) || edge.from;
 
-    const kindBtn = document.createElement('button');
-    kindBtn.type = 'button';
-    kindBtn.className = 'map-edge-kind';
-    kindBtn.title = 'Click to change relation kind';
-    kindBtn.textContent = edge.note || edge.kind.replace(/_/g, ' ');
-    kindBtn.addEventListener('click', () => {
-      const nextKind = EDGE_KINDS[(EDGE_KINDS.indexOf(edge.kind) + 1) % EDGE_KINDS.length];
-      if (edge.confirmed) {
-        pendingEdges[edge.confirmedIdx].kind = nextKind;
-        pendingEdges[edge.confirmedIdx].note = null;
-      } else {
-        pendingEdges.push({ from: edge.from, to: edge.to, kind: nextKind, note: null });
+    const select = document.createElement('select');
+    select.className = 'map-edge-select';
+    select.title = 'Choose relation or custom connector';
+    select.setAttribute('aria-label', 'Relation connector');
+
+    for (const kind of EDGE_KINDS) {
+      const opt = document.createElement('option');
+      opt.value = `kind:${kind}`;
+      opt.textContent = kind.replace(/_/g, ' ');
+      select.appendChild(opt);
+    }
+
+    if (customConnectorsCache.length > 0) {
+      const sep = document.createElement('option');
+      sep.disabled = true;
+      sep.textContent = '──────────';
+      select.appendChild(sep);
+
+      for (const c of customConnectorsCache) {
+        const opt = document.createElement('option');
+        opt.value = `custom:${c.kind}:${c.phrase}`;
+        opt.textContent = c.phrase;
+        select.appendChild(opt);
+      }
+    }
+
+    // If this edge already has a custom note not yet in cache, include it
+    if (
+      edge.note &&
+      !customConnectorsCache.some((c) => c.phrase.toLowerCase() === edge.note.toLowerCase())
+    ) {
+      const opt = document.createElement('option');
+      opt.value = `custom:${edge.kind}:${edge.note}`;
+      opt.textContent = edge.note;
+      select.appendChild(opt);
+    }
+
+    const addOpt = document.createElement('option');
+    addOpt.value = '__new_custom__';
+    addOpt.textContent = '+ Custom connector...';
+    select.appendChild(addOpt);
+
+    if (edge.note) {
+      const matchVal = Array.from(select.options).find(
+        (o) => o.value.startsWith('custom:') && o.textContent.toLowerCase() === edge.note.toLowerCase()
+      )?.value;
+      select.value = matchVal || `kind:${edge.kind}`;
+    } else {
+      select.value = `kind:${edge.kind}`;
+    }
+
+    select.addEventListener('change', () => {
+      const val = select.value;
+      if (val === '__new_custom__') {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'map-edge-custom-input';
+        input.placeholder = 'e.g. met at';
+        input.value = edge.note || '';
+        const commit = async () => {
+          const phrase = input.value.trim();
+          if (phrase) {
+            if (edge.confirmed) {
+              pendingEdges[edge.confirmedIdx].note = phrase;
+            } else {
+              pendingEdges.push({
+                from: edge.from,
+                to: edge.to,
+                kind: edge.kind,
+                note: phrase,
+              });
+            }
+            await apiAddCustomConnector(phrase, edge.kind);
+            showToast(`Saved connector "${phrase}" to predicates_en.toml`);
+          }
+          renderComposerMap();
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            renderComposerMap();
+          }
+        });
+        input.addEventListener('blur', commit);
+        select.replaceWith(input);
+        input.focus();
+        input.select();
+        return;
+      }
+
+      if (val.startsWith('kind:')) {
+        const nextKind = val.slice(5);
+        if (edge.confirmed) {
+          pendingEdges[edge.confirmedIdx].kind = nextKind;
+          pendingEdges[edge.confirmedIdx].note = null;
+        } else {
+          pendingEdges.push({ from: edge.from, to: edge.to, kind: nextKind, note: null });
+        }
+      } else if (val.startsWith('custom:')) {
+        const rest = val.slice(7);
+        const colon = rest.indexOf(':');
+        const nextKind = rest.slice(0, colon);
+        const phrase = rest.slice(colon + 1);
+        if (edge.confirmed) {
+          pendingEdges[edge.confirmedIdx].kind = nextKind;
+          pendingEdges[edge.confirmedIdx].note = phrase;
+        } else {
+          pendingEdges.push({ from: edge.from, to: edge.to, kind: nextKind, note: phrase });
+        }
       }
       renderComposerMap();
-    });
-
-    const customBtn = document.createElement('button');
-    customBtn.type = 'button';
-    customBtn.className = 'map-edge-custom-btn';
-    customBtn.title = 'Add custom connector phrase (saves to predicates_en.toml)';
-    customBtn.textContent = edge.note ? '✎' : '+ label';
-    customBtn.addEventListener('click', () => {
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'map-edge-custom-input';
-      input.placeholder = 'e.g. met at';
-      input.value = edge.note || '';
-      const commit = async () => {
-        const phrase = input.value.trim();
-        if (phrase) {
-          if (edge.confirmed) {
-            pendingEdges[edge.confirmedIdx].note = phrase;
-          } else {
-            pendingEdges.push({
-              from: edge.from,
-              to: edge.to,
-              kind: edge.kind,
-              note: phrase,
-            });
-          }
-          await apiAddCustomConnector(phrase, edge.kind);
-          showToast(`Saved connector "${phrase}" to predicates_en.toml`);
-        }
-        renderComposerMap();
-      };
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          commit();
-        } else if (e.key === 'Escape') {
-          renderComposerMap();
-        }
-      });
-      input.addEventListener('blur', commit);
-      customBtn.replaceWith(input);
-      input.focus();
-      input.select();
     });
 
     const toSpan = document.createElement('span');
     toSpan.textContent = labelByKey.get(edge.to) || edge.to;
 
-    pill.append(fromSpan, kindBtn, customBtn, toSpan);
+    pill.append(fromSpan, select, toSpan);
 
     if (!edge.confirmed) {
       const confirmBtn = document.createElement('button');
