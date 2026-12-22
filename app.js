@@ -431,6 +431,7 @@ async function apiAddCommonWord(word) {
   if (ok) {
     await apiListCommonWords();
     renderDictionaryLists();
+    renderRefineList();
   }
   return ok;
 }
@@ -464,6 +465,7 @@ async function apiAddCustomConnector(phrase, kind) {
   if (ok) {
     await apiListCustomConnectors();
     renderDictionaryLists();
+    renderRefineList();
     renderPostHighlights();
     renderComposerMap();
   }
@@ -690,6 +692,7 @@ async function apiRenameCommonWord(oldWord, newWord) {
   if (ok) {
     await apiListCommonWords();
     renderDictionaryLists();
+    renderRefineList();
   }
   return ok;
 }
@@ -709,6 +712,7 @@ async function apiRemoveCommonWord(word) {
   if (ok) {
     await apiListCommonWords();
     renderDictionaryLists();
+    renderRefineList();
   }
   return ok;
 }
@@ -731,6 +735,7 @@ async function apiUpdateCustomConnector(oldPhrase, newPhrase, kind) {
   if (ok) {
     await apiListCustomConnectors();
     renderDictionaryLists();
+    renderRefineList();
     renderPostHighlights();
     renderComposerMap();
   }
@@ -752,6 +757,7 @@ async function apiRemoveCustomConnector(phrase) {
   if (ok) {
     await apiListCustomConnectors();
     renderDictionaryLists();
+    renderRefineList();
     renderPostHighlights();
     renderComposerMap();
   }
