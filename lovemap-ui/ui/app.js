@@ -2763,6 +2763,7 @@ async function refreshTomlPreviewIfOpen() {
 
 const LOVER_PROFILES = [
   { id: 'love:guy', role: 'The Guy', defaultTitle: 'The Guy', placeholder: 'His name...' },
+  { id: 'love:us', role: 'Us', defaultTitle: 'Us', placeholder: 'Our couple name (e.g. Us)...' },
   { id: 'love:girl', role: 'The Girl', defaultTitle: 'The Girl', placeholder: 'Her name...' },
 ];
 
@@ -3030,17 +3031,20 @@ importTomlInput.addEventListener('change', async () => {
 exportFolderBtn.addEventListener('click', async () => {
   if (invoke) {
     try {
-      let lastDir = 'lovemap-export';
+      let lastDir = null;
       try {
-        lastDir = localStorage.getItem('lovemap_export_folder_v1') || lastDir;
+        lastDir = localStorage.getItem('lovemap_export_folder_v1') || null;
       } catch {}
-      const dest = window.prompt('Export Love Map folder path:', lastDir);
-      if (dest === null) return;
-      const chosen = dest.trim() || lastDir;
-      try {
-        localStorage.setItem('lovemap_export_folder_v1', chosen);
-      } catch {}
-      const msg = await invoke('export_pack_folder', { destDir: chosen });
+      const res = await invoke('export_pack_folder', { lastDir });
+      if (!res) return;
+      const sep = res.indexOf('|');
+      const chosenDir = sep !== -1 ? res.slice(0, sep) : null;
+      const msg = sep !== -1 ? res.slice(sep + 1) : res;
+      if (chosenDir) {
+        try {
+          localStorage.setItem('lovemap_export_folder_v1', chosenDir);
+        } catch {}
+      }
       showToast(msg);
     } catch (err) {
       showToast(`Export folder failed: ${err}`);
