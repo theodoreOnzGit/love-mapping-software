@@ -1495,6 +1495,16 @@ function setNodeFeedback(feedbackEl, message, isHint = false) {
   feedbackEl.textContent = message;
 }
 
+async function mergeNodeIntoProfile(sourceNode, profileNodeId) {
+  if (!sourceNode || sourceNode.id === profileNodeId) return false;
+  const phrases = [sourceNode.title, ...(sourceNode.aliases || [])];
+  for (const p of phrases) {
+    await apiAddAlias(profileNodeId, p);
+  }
+  await apiRemoveNode(sourceNode.id);
+  return true;
+}
+
 async function mergeNodeAsAlias(nodeA, nodeBId) {
   if (!nodeA || nodeA.id === nodeBId) return false;
   const nodeB = nodeById(nodeBId);
@@ -2963,10 +2973,14 @@ function renderProfileView() {
         rm.type = 'button';
         rm.className = 'alias-remove-btn';
         rm.textContent = '×';
-        rm.title = `Remove nickname "${alias}"`;
+        rm.title = `Remove nickname "${alias}" and return to Glossary`;
         rm.addEventListener('click', async () => {
           await apiRemoveAlias(spec.id, alias);
-          showToast(`Removed "${alias}" from ${node.title}`);
+          const restored = buildNodeFromHashtag(alias);
+          restored.title = alias;
+          restored.aliases = [];
+          await apiAddNode(restored);
+          showToast(`Removed "${alias}" from ${node.title} and returned it to Glossary`);
         });
         chip.append(txt, rm);
         chips.appendChild(chip);
@@ -2978,7 +2992,8 @@ function renderProfileView() {
     const aliasInput = document.createElement('input');
     aliasInput.type = 'text';
     aliasInput.className = 'add-alias-input';
-    aliasInput.placeholder = `+ Add nickname for ${node.title}...`;
+    aliasInput.setAttribute('list', 'glossary-alias-suggestions');
+    aliasInput.placeholder = `Fuzzy find or add nickname for ${node.title}...`;
     const addAliasBtn = document.createElement('button');
     addAliasBtn.type = 'submit';
     addAliasBtn.className = 'secondary-btn';
@@ -2988,6 +3003,23 @@ function renderProfileView() {
       const val = aliasInput.value.trim();
       if (!val) return;
       await ensureLoverNode(spec);
+
+      const owner = findAliasOwner(val, spec.id);
+      if (owner && !LOVER_PROFILES.some((p) => p.id === owner.node.id)) {
+        const extra =
+          owner.node.aliases && owner.node.aliases.length > 0
+            ? ` (and its ${owner.node.aliases.length} alias${owner.node.aliases.length === 1 ? '' : 'es'})`
+            : '';
+        const proceed = window.confirm(
+          `Merge "${owner.node.title}"${extra} from Glossary into ${node.title}?\n\nWarning: Bringing nicknames in from the Glossary deletes the glossary node and can't be undone easily.`
+        );
+        if (!proceed) return;
+        await mergeNodeIntoProfile(owner.node, spec.id);
+        aliasInput.value = '';
+        showToast(`Merged "${owner.node.title}" into ${node.title} (removed from Glossary)`);
+        return;
+      }
+
       const ok = await apiAddAlias(spec.id, val);
       aliasInput.value = '';
       if (ok) showToast(`Added nickname "${val}" → ${node.title}`);
