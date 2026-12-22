@@ -696,6 +696,44 @@ input[type="text"]:focus {
   background: var(--accent-soft);
 }
 
+.map-edge-modality {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.06rem 0.42rem;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.map-edge-modality.is-want {
+  border-color: #d3869b;
+  color: #d3869b;
+  background: rgba(211, 134, 155, 0.14);
+}
+
+.map-edge-modality.is-negated {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: rgba(251, 73, 52, 0.14);
+}
+
+.map-edge-modality.is-past {
+  border-color: #fabd2f;
+  color: #fabd2f;
+  background: rgba(250, 189, 47, 0.14);
+}
+
+.map-edge-modality.is-maybe {
+  border-color: #83a598;
+  color: #83a598;
+  background: rgba(131, 165, 152, 0.14);
+}
+
 .composer-actions {
   display: flex;
   justify-content: space-between;
