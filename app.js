@@ -360,20 +360,28 @@ function matchesWholePhrase(haystack, needle) {
   return pattern.test(haystack);
 }
 
+function trailingWordPrefix(text) {
+  const match = text.match(/([a-zA-Z0-9_]{2,})$/);
+  return match ? match[1].toLowerCase() : '';
+}
+
 function suggestLocally(postText, query) {
   const q = query.trim().toLowerCase();
+  const available = nodesCache.filter((n) => !attachedNodes.includes(n.id));
   const hits = [];
 
   if (!q) {
     if (!postText.trim()) {
-      return nodesCache.slice(0, MAX_SUGGESTIONS).map((n) => ({
+      return available.slice(0, MAX_SUGGESTIONS).map((n) => ({
         node_id: n.id,
         title: n.title,
         summary: n.summary,
         reason: n.aliases.length ? `Aliases: ${n.aliases.join(', ')}` : 'Known node',
       }));
     }
-    for (const node of nodesCache) {
+
+    // 1. Exact whole-phrase matches anywhere in the main text
+    for (const node of available) {
       const terms = [node.title, ...node.aliases].sort((a, b) => b.length - a.length);
       const matched = terms.find((t) => matchesWholePhrase(postText, t));
       if (matched) {
@@ -384,13 +392,37 @@ function suggestLocally(postText, query) {
           summary: node.summary,
           reason: isAlias ? `Matched alias "${matched}"` : `Matched "${matched}"`,
         });
-        if (hits.length >= MAX_SUGGESTIONS) break;
+        if (hits.length >= MAX_SUGGESTIONS) return hits;
+      }
+    }
+
+    // 2. Live prefix match on the word currently being typed in the main text
+    const prefix = trailingWordPrefix(postText);
+    if (prefix) {
+      for (const node of available) {
+        if (hits.some((h) => h.node_id === node.id)) continue;
+        const terms = [node.title, ...node.aliases];
+        const prefixHit = terms.find((t) =>
+          t
+            .toLowerCase()
+            .split(/[^a-z0-9_]+/)
+            .some((word) => word.startsWith(prefix))
+        );
+        if (prefixHit) {
+          hits.push({
+            node_id: node.id,
+            title: node.title,
+            summary: node.summary,
+            reason: `Typing "${prefix}"…`,
+          });
+          if (hits.length >= MAX_SUGGESTIONS) return hits;
+        }
       }
     }
     return hits;
   }
 
-  for (const node of nodesCache) {
+  for (const node of available) {
     const titleHit = node.title.toLowerCase().includes(q);
     const aliasHit = node.aliases.some((a) => a.toLowerCase().includes(q));
     const summaryHit = node.summary.toLowerCase().includes(q);
@@ -493,6 +525,7 @@ async function refreshSuggestions() {
       if (!attachedNodes.includes(hit.node_id)) {
         attachedNodes.push(hit.node_id);
         renderAttached();
+        refreshSuggestions();
       }
       const typed = linkSearchEl.value.trim();
       const node = nodeById(hit.node_id);
@@ -523,6 +556,7 @@ function renderAttached() {
     removeBtn.addEventListener('click', () => {
       attachedNodes = attachedNodes.filter((n) => n !== id);
       renderAttached();
+      refreshSuggestions();
     });
 
     pill.append(label, removeBtn);
