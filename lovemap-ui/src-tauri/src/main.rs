@@ -141,6 +141,37 @@ fn export_pack_toml(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn export_pack_folder(dest_dir: Option<String>) -> Result<String, String> {
+    let pack_path = resolve_personal_pack_path();
+    let src_dir = pack_path
+        .parent()
+        .ok_or_else(|| "cannot resolve packs directory".to_string())?;
+    let target_dir = match dest_dir {
+        Some(d) if !d.trim().is_empty() => PathBuf::from(d.trim()),
+        _ => PathBuf::from("lovemap-export"),
+    };
+    std::fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+    let files = [
+        "personal.toml",
+        "standard.toml",
+        "predicates_en.toml",
+        "common_words.toml",
+    ];
+    let mut copied = 0usize;
+    for name in files {
+        let src = src_dir.join(name);
+        if src.exists() {
+            std::fs::copy(&src, target_dir.join(name)).map_err(|e| e.to_string())?;
+            copied += 1;
+        }
+    }
+    Ok(format!(
+        "Exported {copied} file(s) to {}",
+        target_dir.display()
+    ))
+}
+
+#[tauri::command]
 fn import_pack_toml(state: State<'_, AppState>, toml: String) -> Result<ImportSummary, String> {
     state.client.import_pack_toml(toml)
 }
@@ -238,6 +269,7 @@ fn main() {
             remove_alias,
             rename_alias,
             export_pack_toml,
+            export_pack_folder,
             import_pack_toml,
             import_zip_bytes,
             create_post,

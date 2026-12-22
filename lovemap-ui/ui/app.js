@@ -95,6 +95,8 @@ const glossaryAliasSuggestionsEl = document.getElementById('glossary-alias-sugge
 const copyTomlBtn = document.getElementById('copy-toml-btn');
 const exportTomlBtn = document.getElementById('export-toml-btn');
 const importTomlInput = document.getElementById('import-toml-input');
+const exportFolderBtn = document.getElementById('export-folder-btn');
+const importFolderInput = document.getElementById('import-folder-input');
 const toggleTomlPreviewBtn = document.getElementById('toggle-toml-preview-btn');
 const tomlPreviewEl = document.getElementById('toml-preview');
 const resetDemoBtn = document.getElementById('reset-demo-btn');
@@ -2807,6 +2809,67 @@ importTomlInput.addEventListener('change', async () => {
   } catch (err) {
     showToast(`Import failed: ${err}`);
   }
+});
+
+exportFolderBtn.addEventListener('click', async () => {
+  if (invoke) {
+    try {
+      const dest = window.prompt('Export Love Map folder path:', 'lovemap-export');
+      if (dest === null) return;
+      const msg = await invoke('export_pack_folder', { destDir: dest.trim() || null });
+      showToast(msg);
+    } catch (err) {
+      showToast(`Export folder failed: ${err}`);
+    }
+    return;
+  }
+  // Web fallback: download personal.toml
+  exportTomlBtn.click();
+});
+
+importFolderInput.addEventListener('change', async () => {
+  const files = Array.from(importFolderInput.files || []);
+  importFolderInput.value = '';
+  if (files.length === 0) return;
+
+  let nodesAdded = 0;
+  let aliasesAdded = 0;
+  let wordsAdded = 0;
+  let connectorsAdded = 0;
+
+  for (const file of files) {
+    const name = file.name.toLowerCase();
+    if (!name.endsWith('.toml')) continue;
+    const raw = await file.text();
+    if (name === 'common_words.toml') {
+      const matches = raw.matchAll(/"([^"]+)"/g);
+      for (const m of matches) {
+        if (await apiAddCommonWord(m[1])) wordsAdded += 1;
+      }
+    } else if (name === 'predicates_en.toml') {
+      const blocks = raw.split('[[predicates]]').slice(1);
+      for (const block of blocks) {
+        const p = block.match(/phrase\s*=\s*"([^"]+)"/)?.[1];
+        const k = block.match(/kind\s*=\s*"([^"]+)"/)?.[1] || 'relates_to';
+        if (p && (await apiAddCustomConnector(p, k))) connectorsAdded += 1;
+      }
+    } else {
+      try {
+        const summary = await apiImportToml(raw);
+        nodesAdded += summary.nodes_added || 0;
+        aliasesAdded += summary.aliases_added || 0;
+      } catch {
+        // Ignore non-node TOML files
+      }
+    }
+  }
+
+  await apiListStandardEdges();
+  renderStandardEdgesList();
+  renderDictionaryLists();
+  showToast(
+    `Imported folder: +${nodesAdded} nodes, +${aliasesAdded} aliases, +${wordsAdded} common words, +${connectorsAdded} connectors`
+  );
 });
 
 importZipInputEl.addEventListener('change', async () => {
