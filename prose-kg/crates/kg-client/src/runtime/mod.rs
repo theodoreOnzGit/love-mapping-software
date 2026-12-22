@@ -1,8 +1,10 @@
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use kg_core::matcher::SymbolTable;
-use kg_core::model::{Node, Pack};
+use kg_core::model::{Edge, Node, Pack};
 use kg_core::pack::{parse_pack_toml, serialize_pack_toml};
 use kg_core::validate::{ValidationError, validate_pack};
 use serde::{Deserialize, Serialize};
@@ -26,6 +28,14 @@ enum BackendRequest {
     },
     ListNodes {
         reply: Sender<Vec<Node>>,
+    },
+    AddNode {
+        node: Node,
+        reply: Sender<bool>,
+    },
+    AddEdge {
+        edge: Edge,
+        reply: Sender<bool>,
     },
     AddAlias {
         node_id: String,
@@ -65,6 +75,14 @@ pub enum ClientCommand {
     },
     ListNodes {
         reply: Sender<Vec<Node>>,
+    },
+    AddNode {
+        node: Node,
+        reply: Sender<bool>,
+    },
+    AddEdge {
+        edge: Edge,
+        reply: Sender<bool>,
     },
     AddAlias {
         node_id: String,
@@ -137,6 +155,22 @@ impl ClientHandle {
             return Vec::new();
         }
         rx.recv().unwrap_or_default()
+    }
+
+    pub fn add_node(&self, node: Node) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self.tx.send(ClientCommand::AddNode { node, reply }).is_err() {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn add_edge(&self, edge: Edge) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self.tx.send(ClientCommand::AddEdge { edge, reply }).is_err() {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
     }
 
     pub fn add_alias(&self, node_id: String, alias: String) -> bool {
@@ -264,12 +298,29 @@ impl ClientRuntime {
     /// 2. `kg-client-worker` thread (owns feed/data state & calls backend)
     /// 3. Caller's UI thread (interacts via `ClientHandle`)
     pub fn start(pack: Pack) -> Self {
+        Self::start_inner(pack, None)
+    }
+
+    /// Starts the runtime backed by a TOML pack file (e.g. `packs/personal.toml`).
+    /// Loads existing nodes/edges if the file exists, and persists every node/alias
+    /// mutation back to the same TOML file used by `kg-lsp`.
+    pub fn start_with_pack_file(pack_path: PathBuf) -> Self {
+        let pack = load_pack_from_file(&pack_path).unwrap_or_else(|| Pack {
+            id: "personal".to_string(),
+            scope: None,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        });
+        Self::start_inner(pack, Some(pack_path))
+    }
+
+    fn start_inner(pack: Pack, pack_path: Option<PathBuf>) -> Self {
         let (backend_tx, backend_rx) = mpsc::channel::<BackendRequest>();
         let (worker_tx, worker_rx) = mpsc::channel::<ClientCommand>();
 
         let backend_thread = thread::Builder::new()
             .name("kg-lsp-backend".to_string())
-            .spawn(move || run_backend_loop(pack, backend_rx))
+            .spawn(move || run_backend_loop(pack, pack_path, backend_rx))
             .expect("failed to spawn kg-lsp-backend thread");
 
         let worker_thread = thread::Builder::new()
@@ -330,7 +381,27 @@ fn merge_imported_pack(target: &mut Pack, incoming: Pack) -> ImportSummary {
     }
 }
 
-fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
+fn load_pack_from_file(path: &Path) -> Option<Pack> {
+    let raw = fs::read_to_string(path).ok()?;
+    if raw.trim().is_empty() {
+        return None;
+    }
+    parse_pack_toml(&raw).ok()
+}
+
+fn persist_pack_if_configured(pack: &Pack, pack_path: Option<&Path>) {
+    let Some(path) = pack_path else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(toml) = serialize_pack_toml(pack) {
+        let _ = fs::write(path, toml);
+    }
+}
+
+fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<BackendRequest>) {
     let mut symbols = SymbolTable::build(&pack);
     while let Ok(req) = rx.recv() {
         match req {
@@ -345,6 +416,42 @@ fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
             BackendRequest::ListNodes { reply } => {
                 let _ = reply.send(pack.nodes.clone());
             }
+            BackendRequest::AddNode { node, reply } => {
+                let id_trimmed = node.id.trim();
+                let title_trimmed = node.title.trim();
+                let exists = pack
+                    .nodes
+                    .iter()
+                    .any(|n| n.id.eq_ignore_ascii_case(id_trimmed));
+                let added = if id_trimmed.is_empty() || title_trimmed.is_empty() || exists {
+                    false
+                } else {
+                    pack.nodes.push(node);
+                    symbols = SymbolTable::build(&pack);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
+                    true
+                };
+                let _ = reply.send(added);
+            }
+            BackendRequest::AddEdge { edge, reply } => {
+                let duplicate = pack.edges.iter().any(|e| {
+                    e.from.eq_ignore_ascii_case(&edge.from)
+                        && e.to.eq_ignore_ascii_case(&edge.to)
+                        && e.kind == edge.kind
+                });
+                let added = if edge.from.trim().is_empty()
+                    || edge.to.trim().is_empty()
+                    || edge.from.eq_ignore_ascii_case(&edge.to)
+                    || duplicate
+                {
+                    false
+                } else {
+                    pack.edges.push(edge);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
+                    true
+                };
+                let _ = reply.send(added);
+            }
             BackendRequest::AddAlias {
                 node_id,
                 alias,
@@ -353,6 +460,7 @@ fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
                 let changed = pack.add_alias(&node_id, &alias);
                 if changed {
                     symbols = SymbolTable::build(&pack);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
                 }
                 let _ = reply.send(changed);
             }
@@ -364,6 +472,7 @@ fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
                 let changed = pack.remove_alias(&node_id, &alias);
                 if changed {
                     symbols = SymbolTable::build(&pack);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
                 }
                 let _ = reply.send(changed);
             }
@@ -376,6 +485,7 @@ fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
                 let changed = pack.rename_alias(&node_id, &old_alias, &new_alias);
                 if changed {
                     symbols = SymbolTable::build(&pack);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
                 }
                 let _ = reply.send(changed);
             }
@@ -389,6 +499,7 @@ fn run_backend_loop(mut pack: Pack, rx: Receiver<BackendRequest>) {
                         let summary = merge_imported_pack(&mut pack, incoming);
                         if summary.nodes_added > 0 || summary.aliases_added > 0 {
                             symbols = SymbolTable::build(&pack);
+                            persist_pack_if_configured(&pack, pack_path.as_deref());
                         }
                         summary
                     })
@@ -421,6 +532,12 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             }
             ClientCommand::ListNodes { reply } => {
                 let _ = backend.send(BackendRequest::ListNodes { reply });
+            }
+            ClientCommand::AddNode { node, reply } => {
+                let _ = backend.send(BackendRequest::AddNode { node, reply });
+            }
+            ClientCommand::AddEdge { edge, reply } => {
+                let _ = backend.send(BackendRequest::AddEdge { edge, reply });
             }
             ClientCommand::AddAlias {
                 node_id,
@@ -695,5 +812,38 @@ summary = "Course"
         assert_eq!(feed.len(), 2);
         assert_eq!(feed[0].text, "Imported Kovan dinner");
         assert_eq!(feed[1].text, "Existing memory");
+    }
+
+    #[test]
+    fn pack_file_persists_nodes_and_aliases_across_restarts() {
+        let dir = std::env::temp_dir().join(format!(
+            "kg_client_pack_persist_{}",
+            std::process::id()
+        ));
+        let pack_path = dir.join("packs").join("personal.toml");
+        let _ = fs::remove_dir_all(&dir);
+
+        {
+            let rt = ClientRuntime::start_with_pack_file(pack_path.clone());
+            assert!(rt.handle.add_node(Node::new(
+                "love:date-night".to_string(),
+                "Date Night".to_string(),
+                vec!["date-night".to_string()],
+                String::new(),
+            )));
+            assert!(
+                rt.handle
+                    .add_alias("love:date-night".to_string(), "Friday Dinner".to_string())
+            );
+        }
+
+        assert!(pack_path.exists());
+        let rt2 = ClientRuntime::start_with_pack_file(pack_path.clone());
+        let nodes = rt2.handle.list_nodes();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].id, "love:date-night");
+        assert_eq!(nodes[0].aliases, vec!["date-night", "Friday Dinner"]);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

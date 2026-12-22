@@ -34,10 +34,16 @@ const aliasCountBadge = document.getElementById('alias-count-badge');
 
 // Composer elements
 const postTextEl = document.getElementById('post-text');
+const postHighlightsEl = document.getElementById('post-highlights');
 const linkSearchEl = document.getElementById('link-search');
 const suggestionsEl = document.getElementById('suggestions');
 const attachedEl = document.getElementById('attached-links');
 const learnPromptEl = document.getElementById('learn-alias-prompt');
+const composerMapWrapEl = document.getElementById('composer-map-wrap');
+const composerMapCanvasEl = document.getElementById('composer-map-canvas');
+const composerMapSvgEl = document.getElementById('composer-map-svg');
+const composerMapNodesEl = document.getElementById('composer-map-nodes');
+const composerMapEdgesEl = document.getElementById('composer-map-edges');
 const mediaInputEl = document.getElementById('media-input');
 const mediaCountEl = document.getElementById('media-count');
 const importZipInputEl = document.getElementById('import-zip-input');
@@ -48,6 +54,10 @@ const feedEl = document.getElementById('feed');
 
 // Refine elements
 const refineFilterEl = document.getElementById('refine-filter');
+const refineFilterButtons = Array.from(document.querySelectorAll('.filter-pill'));
+const filterCountAllEl = document.getElementById('filter-count-all');
+const filterCountNoneEl = document.getElementById('filter-count-none');
+const filterCountUnusedEl = document.getElementById('filter-count-unused');
 const refineStatsEl = document.getElementById('refine-stats');
 const refineNodeListEl = document.getElementById('refine-node-list');
 const copyTomlBtn = document.getElementById('copy-toml-btn');
@@ -62,9 +72,16 @@ const toastEl = document.getElementById('toast');
 const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
+const EDGE_KINDS = ['relates_to', 'caused_by', 'supported_by', 'solved_by'];
+
 let nodesCache = [];
 let attachedNodes = [];
 let localPosts = [];
+let postsCache = [];
+let pendingEdges = []; // [{ from, to, kind }]
+let pendingAliasMerges = []; // [{ tag, targetNodeId }]
+let draggedMapKey = null;
+let refineFilterMode = 'all'; // 'all' | 'no-aliases' | 'unused'
 let editingAlias = null; // { nodeId, alias }
 let pendingLearn = null; // { nodeId, nodeTitle, alias }
 let toastTimer = null;
@@ -218,6 +235,23 @@ function hideToast() {
   }
 }
 
+function addNodeLocal(node) {
+  const id = String(node.id || '').trim();
+  const title = String(node.title || '').trim();
+  if (!id || !title) return false;
+  if (nodesCache.some((n) => n.id.toLowerCase() === id.toLowerCase())) {
+    return false;
+  }
+  nodesCache.push({
+    id,
+    title,
+    aliases: Array.isArray(node.aliases) ? node.aliases.map(String) : [],
+    summary: String(node.summary || ''),
+  });
+  saveLocalNodes(nodesCache);
+  return true;
+}
+
 function addAliasLocal(nodeId, alias) {
   const trimmed = alias.trim();
   if (!trimmed) return false;
@@ -275,6 +309,22 @@ async function apiListNodes() {
     nodesCache = loadLocalNodes();
   }
   return nodesCache;
+}
+
+async function apiAddNode(node) {
+  const ok = invoke
+    ? await invoke('add_node', { node })
+    : addNodeLocal(node);
+  if (ok) {
+    await apiListNodes();
+    await syncAllViews();
+  }
+  return ok;
+}
+
+async function apiAddEdge(edge) {
+  if (!invoke) return true;
+  return invoke('add_edge', { edge });
 }
 
 async function apiAddAlias(nodeId, alias) {
@@ -364,6 +414,67 @@ function matchesWholePhrase(haystack, needle) {
 function trailingWordPrefix(text) {
   const match = text.match(/([a-zA-Z0-9_]{2,})$/);
   return match ? match[1].toLowerCase() : '';
+}
+
+function extractHashtags(text) {
+  const seen = new Set();
+  const tags = [];
+  const re = /(^|[^\w])#([a-zA-Z0-9][a-zA-Z0-9_-]*)/g;
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    const raw = match[2];
+    const key = raw.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(raw);
+    }
+  }
+  return tags;
+}
+
+function trailingHashtag(text) {
+  const match = text.match(/(?:^|[^\w])#([a-zA-Z0-9][a-zA-Z0-9_-]*)$/);
+  return match ? match[1] : '';
+}
+
+function normalizeTagForMatch(tag) {
+  return tag.trim().toLowerCase().replace(/[-_]+/g, ' ');
+}
+
+function findNodeForHashtag(tag) {
+  const rawLower = tag.trim().toLowerCase();
+  const norm = normalizeTagForMatch(tag);
+  if (!rawLower) return null;
+  for (const node of nodesCache) {
+    const idLower = node.id.toLowerCase();
+    const idSuffix = idLower.includes(':') ? idLower.slice(idLower.indexOf(':') + 1) : idLower;
+    if (idLower === rawLower || idSuffix === rawLower) return node;
+    if (node.title.toLowerCase() === rawLower || node.title.toLowerCase() === norm) return node;
+    if (
+      (node.aliases || []).some(
+        (a) => a.toLowerCase() === rawLower || a.toLowerCase() === norm
+      )
+    ) {
+      return node;
+    }
+  }
+  return null;
+}
+
+function buildNodeFromHashtag(tag) {
+  const slug = tag.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+  const words = tag.trim().split(/[-_]+/).filter(Boolean);
+  const title =
+    words.length > 1
+      ? words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+      : tag.trim();
+  const aliases = title.toLowerCase() !== tag.trim().toLowerCase() ? [tag.trim()] : [];
+  return {
+    id: `love:${slug}`,
+    title,
+    aliases,
+    summary: '',
+  };
 }
 
 function suggestLocally(postText, query) {
@@ -498,11 +609,41 @@ function renderLearnPrompt() {
 async function refreshSuggestions() {
   const postText = postTextEl.value;
   const query = linkSearchEl.value;
+  const activeTag = !query.trim() ? trailingHashtag(postText) : '';
+  const effectiveQuery = activeTag ? normalizeTagForMatch(activeTag) : query;
   const hits = invoke
-    ? await invoke('suggest_links', { postText, query })
-    : suggestLocally(postText, query);
+    ? await invoke('suggest_links', { postText, query: effectiveQuery })
+    : suggestLocally(postText, effectiveQuery);
 
   suggestionsEl.innerHTML = '';
+
+  if (activeTag && !findNodeForHashtag(activeTag)) {
+    const createBtn = document.createElement('button');
+    createBtn.type = 'button';
+    createBtn.className = 'suggestion-btn';
+
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = `+ Create #${activeTag}`;
+    const reasonSpan = document.createElement('span');
+    reasonSpan.className = 'suggestion-reason';
+    reasonSpan.textContent = 'New node from hashtag';
+
+    createBtn.append(titleSpan, reasonSpan);
+    createBtn.addEventListener('click', async () => {
+      const node = buildNodeFromHashtag(activeTag);
+      const ok = await apiAddNode(node);
+      if (ok) {
+        if (!attachedNodes.includes(node.id)) {
+          attachedNodes.push(node.id);
+        }
+        renderAttached();
+        await refreshSuggestions();
+        showToast(`Created node "${node.title}" from #${activeTag}`);
+      }
+    });
+    suggestionsEl.appendChild(createBtn);
+  }
+
   if (hits.length === 0 && query.trim()) {
     const empty = document.createElement('div');
     empty.className = 'muted';
@@ -563,9 +704,11 @@ function renderAttached() {
     pill.append(label, removeBtn);
     attachedEl.appendChild(pill);
   }
+  renderComposerMap();
 }
 
 function renderFeed(posts) {
+  postsCache = Array.isArray(posts) ? posts : [];
   feedEl.innerHTML = '';
   for (const post of posts) {
     const card = document.createElement('article');
@@ -602,13 +745,83 @@ function totalAliasCount() {
   return nodesCache.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
 }
 
+function countAliasMatches(alias) {
+  if (!postsCache.length || !alias.trim()) return 0;
+  let count = 0;
+  for (const post of postsCache) {
+    if (post.text && matchesWholePhrase(post.text, alias)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function nodeHasUnusedAlias(node) {
+  if (!node.aliases || node.aliases.length === 0) return false;
+  return node.aliases.some((alias) => countAliasMatches(alias) === 0);
+}
+
+function findAliasOwner(term, excludeNodeId) {
+  const lower = term.trim().toLowerCase();
+  if (!lower) return null;
+  for (const other of nodesCache) {
+    if (other.id === excludeNodeId) continue;
+    if (other.title.toLowerCase() === lower) {
+      return { node: other, matchedOn: 'title', exactTerm: other.title };
+    }
+    const existing = (other.aliases || []).find((a) => a.toLowerCase() === lower);
+    if (existing) {
+      return { node: other, matchedOn: 'alias', exactTerm: existing };
+    }
+  }
+  return null;
+}
+
+function setNodeFeedback(feedbackEl, message, isHint = false) {
+  feedbackEl.classList.toggle('is-hint', isHint);
+  feedbackEl.textContent = message;
+}
+
+function showCollisionHint(feedbackEl, owner, targetNode, term, onMove) {
+  feedbackEl.innerHTML = '';
+  feedbackEl.classList.add('is-hint');
+
+  const msg = document.createElement('span');
+  if (owner.matchedOn === 'title') {
+    msg.textContent = `Already the title of "${owner.node.title}".`;
+    feedbackEl.appendChild(msg);
+    return;
+  }
+
+  msg.textContent = `Already on "${owner.node.title}" —`;
+  const moveBtn = document.createElement('button');
+  moveBtn.type = 'button';
+  moveBtn.className = 'link-btn';
+  moveBtn.textContent = 'Move here';
+  moveBtn.addEventListener('click', () => onMove(owner, targetNode, term));
+
+  feedbackEl.append(msg, moveBtn);
+}
+
 function renderRefineList() {
   const filter = refineFilterEl.value.trim().toLowerCase();
   const aliasCount = totalAliasCount();
   aliasCountBadge.textContent = String(aliasCount);
   refineStatsEl.textContent = `${nodesCache.length} node${nodesCache.length === 1 ? '' : 's'} · ${aliasCount} alias${aliasCount === 1 ? '' : 'es'}`;
 
+  const noAliasesCount = nodesCache.filter((n) => !n.aliases || n.aliases.length === 0).length;
+  const unusedCount = nodesCache.filter((n) => nodeHasUnusedAlias(n)).length;
+  filterCountAllEl.textContent = String(nodesCache.length);
+  filterCountNoneEl.textContent = String(noAliasesCount);
+  filterCountUnusedEl.textContent = String(unusedCount);
+
   const filtered = nodesCache.filter((node) => {
+    if (refineFilterMode === 'no-aliases' && node.aliases && node.aliases.length > 0) {
+      return false;
+    }
+    if (refineFilterMode === 'unused' && !nodeHasUnusedAlias(node)) {
+      return false;
+    }
     if (!filter) return true;
     return (
       node.title.toLowerCase().includes(filter) ||
@@ -622,9 +835,15 @@ function renderRefineList() {
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'card empty-state';
-    empty.textContent = nodesCache.length === 0
-      ? 'No nodes loaded yet. Import a personal.toml pack above to refine aliases.'
-      : 'No nodes or aliases match your filter.';
+    if (nodesCache.length === 0) {
+      empty.textContent = 'No nodes loaded yet. Import a personal.toml pack above to refine aliases.';
+    } else if (refineFilterMode === 'no-aliases' && !filter) {
+      empty.textContent = 'Every node already has at least one alias.';
+    } else if (refineFilterMode === 'unused' && !filter) {
+      empty.textContent = 'No unused aliases found.';
+    } else {
+      empty.textContent = 'No nodes or aliases match your filter.';
+    }
     refineNodeListEl.appendChild(empty);
     return;
   }
@@ -649,7 +868,7 @@ function renderRefineList() {
 
     const chips = document.createElement('div');
     chips.className = 'alias-chips';
-    const feedback = document.createElement('p');
+    const feedback = document.createElement('div');
     feedback.className = 'node-feedback';
 
     if (!node.aliases || node.aliases.length === 0) {
@@ -697,7 +916,7 @@ function renderRefineList() {
             e.preventDefault();
             const next = input.value.trim();
             if (!next) {
-              feedback.textContent = 'Alias cannot be empty.';
+              setNodeFeedback(feedback, 'Alias cannot be empty.');
               return;
             }
             if (next === alias) {
@@ -705,13 +924,34 @@ function renderRefineList() {
               renderRefineList();
               return;
             }
+            const owner = findAliasOwner(next, node.id);
+            if (owner) {
+              showCollisionHint(feedback, owner, node, next, async (own, target, term) => {
+                await apiRemoveAlias(own.node.id, own.exactTerm);
+                const moved = await apiRenameAlias(target.id, alias, term);
+                if (moved) {
+                  editingAlias = null;
+                  showToast(
+                    `Moved "${term}" from ${own.node.title} → ${target.title}`,
+                    'Undo',
+                    async () => {
+                      await apiRenameAlias(target.id, term, alias);
+                      await apiAddAlias(own.node.id, own.exactTerm);
+                    }
+                  );
+                }
+              });
+              return;
+            }
             const ok = await apiRenameAlias(node.id, alias, next);
             if (!ok) {
-              feedback.textContent = `"${next}" duplicates the title or another alias.`;
+              setNodeFeedback(feedback, `"${next}" duplicates the title or another alias.`);
               return;
             }
             editingAlias = null;
-            showToast(`Refined "${alias}" → "${next}"`);
+            showToast(`Refined "${alias}" → "${next}"`, 'Undo', async () => {
+              await apiRenameAlias(node.id, next, alias);
+            });
           });
 
           form.append(input, saveBtn, cancelBtn);
@@ -723,8 +963,12 @@ function renderRefineList() {
           continue;
         }
 
+        const matchCount = countAliasMatches(alias);
         const chip = document.createElement('span');
-        chip.className = 'alias-chip';
+        chip.className =
+          postsCache.length > 0 && matchCount === 0
+            ? 'alias-chip alias-chip-unused'
+            : 'alias-chip';
 
         const labelBtn = document.createElement('button');
         labelBtn.type = 'button';
@@ -751,7 +995,15 @@ function renderRefineList() {
           }
         });
 
-        chip.append(labelBtn, removeBtn);
+        chip.append(labelBtn);
+        if (matchCount > 0) {
+          const countBadge = document.createElement('span');
+          countBadge.className = 'alias-count';
+          countBadge.title = `Matched in ${matchCount} memor${matchCount === 1 ? 'y' : 'ies'}`;
+          countBadge.textContent = `${matchCount}×`;
+          chip.append(countBadge);
+        }
+        chip.append(removeBtn);
         chips.appendChild(chip);
       }
     }
@@ -772,22 +1024,350 @@ function renderRefineList() {
       e.preventDefault();
       const val = addInput.value.trim();
       if (!val) {
-        feedback.textContent = 'Enter an alias phrase first.';
+        setNodeFeedback(feedback, 'Enter an alias phrase first.');
+        return;
+      }
+      const owner = findAliasOwner(val, node.id);
+      if (owner) {
+        showCollisionHint(feedback, owner, node, val, async (own, target, term) => {
+          await apiRemoveAlias(own.node.id, own.exactTerm);
+          const added = await apiAddAlias(target.id, term);
+          if (added) {
+            showToast(
+              `Moved "${term}" from ${own.node.title} → ${target.title}`,
+              'Undo',
+              async () => {
+                await apiRemoveAlias(target.id, term);
+                await apiAddAlias(own.node.id, own.exactTerm);
+              }
+            );
+          }
+        });
         return;
       }
       const ok = await apiAddAlias(node.id, val);
       if (!ok) {
-        feedback.textContent = `"${val}" already matches this node's title or aliases.`;
+        setNodeFeedback(feedback, `"${val}" already matches this node's title or aliases.`);
         return;
       }
-      feedback.textContent = '';
-      showToast(`Added alias "${val}" → ${node.title}`);
+      setNodeFeedback(feedback, '');
+      showToast(`Added alias "${val}" → ${node.title}`, 'Undo', async () => {
+        await apiRemoveAlias(node.id, val);
+      });
     });
 
     addForm.append(addInput, addBtn);
     card.append(header, summary, chips, addForm, feedback);
     refineNodeListEl.appendChild(card);
   }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderPostHighlights() {
+  const text = postTextEl.value;
+  if (!text) {
+    postHighlightsEl.innerHTML = '';
+    return;
+  }
+
+  const spans = [];
+
+  // 1. Hashtags
+  const hashRe = /(^|[^\w])(#[a-zA-Z0-9][a-zA-Z0-9_-]*)/g;
+  let m;
+  while ((m = hashRe.exec(text)) !== null) {
+    const start = m.index + m[1].length;
+    const end = start + m[2].length;
+    const tag = m[2].slice(1);
+    const isKnown = Boolean(findNodeForHashtag(tag));
+    spans.push({ start, end, cls: isKnown ? 'hl-known' : 'hl-hashtag' });
+  }
+
+  // 2. Known node titles & aliases (longest first)
+  const terms = [];
+  for (const node of nodesCache) {
+    if (node.title) terms.push(node.title);
+    for (const a of node.aliases || []) {
+      if (a) terms.push(a);
+    }
+  }
+  terms.sort((a, b) => b.length - a.length);
+
+  for (const term of terms) {
+    const re = new RegExp(`(^|[^a-zA-Z0-9_#])(${escapeRegExp(term)})(?=$|[^a-zA-Z0-9_])`, 'gi');
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index + m[1].length;
+      const end = start + m[2].length;
+      const overlaps = spans.some((s) => start < s.end && end > s.start);
+      if (!overlaps) {
+        spans.push({ start, end, cls: 'hl-known' });
+      }
+    }
+  }
+
+  spans.sort((a, b) => a.start - b.start);
+
+  let html = '';
+  let cursor = 0;
+  for (const s of spans) {
+    if (s.start < cursor) continue;
+    html += escapeHtml(text.slice(cursor, s.start));
+    html += `<mark class="${s.cls}">${escapeHtml(text.slice(s.start, s.end))}</mark>`;
+    cursor = s.end;
+  }
+  html += escapeHtml(text.slice(cursor));
+  if (text.endsWith('\n')) html += ' ';
+
+  postHighlightsEl.innerHTML = html;
+  postHighlightsEl.scrollTop = postTextEl.scrollTop;
+}
+
+function getDraftMapItems() {
+  const text = postTextEl.value;
+  const items = [];
+  const seenKeys = new Set();
+
+  const addExisting = (node, source) => {
+    if (!node || seenKeys.has(node.id)) return;
+    seenKeys.add(node.id);
+    items.push({
+      key: node.id,
+      id: node.id,
+      label: node.title,
+      isHashtag: false,
+      source,
+    });
+  };
+
+  // 1. Manually attached nodes
+  for (const id of attachedNodes) {
+    addExisting(nodeById(id), 'tagged');
+  }
+
+  // 2. Nodes matched in prose
+  if (text.trim()) {
+    for (const node of nodesCache) {
+      const terms = [node.title, ...(node.aliases || [])];
+      if (terms.some((t) => matchesWholePhrase(text, t))) {
+        addExisting(node, 'detected');
+      }
+    }
+  }
+
+  // 3. Hashtags in prose
+  for (const tag of extractHashtags(text)) {
+    const existing = findNodeForHashtag(tag);
+    if (existing) {
+      addExisting(existing, 'hashtag');
+      continue;
+    }
+    const merged = pendingAliasMerges.find(
+      (m) => m.tag.toLowerCase() === tag.toLowerCase()
+    );
+    if (merged) {
+      addExisting(nodeById(merged.targetNodeId), 'merged');
+      continue;
+    }
+    const candidate = buildNodeFromHashtag(tag);
+    if (!seenKeys.has(candidate.id)) {
+      seenKeys.add(candidate.id);
+      items.push({
+        key: candidate.id,
+        id: candidate.id,
+        label: `#${tag}`,
+        rawTag: tag,
+        isHashtag: true,
+        source: 'new-hashtag',
+      });
+    }
+  }
+
+  return items;
+}
+
+function drawComposerMapEdges() {
+  composerMapSvgEl.innerHTML = '';
+  const canvasRect = composerMapCanvasEl.getBoundingClientRect();
+  if (canvasRect.width === 0 || canvasRect.height === 0) return;
+
+  const nodeEls = new Map();
+  for (const el of composerMapNodesEl.querySelectorAll('.map-node')) {
+    nodeEls.set(el.dataset.mapKey, el);
+  }
+
+  for (const edge of pendingEdges) {
+    const fromEl = nodeEls.get(edge.from);
+    const toEl = nodeEls.get(edge.to);
+    if (!fromEl || !toEl) continue;
+
+    const r1 = fromEl.getBoundingClientRect();
+    const r2 = toEl.getBoundingClientRect();
+    const x1 = r1.left - canvasRect.left + r1.width / 2;
+    const y1 = r1.top - canvasRect.top + r1.height / 2;
+    const x2 = r2.left - canvasRect.left + r2.width / 2;
+    const y2 = r2.top - canvasRect.top + r2.height / 2;
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', String(x1));
+    line.setAttribute('y1', String(y1));
+    line.setAttribute('x2', String(x2));
+    line.setAttribute('y2', String(y2));
+    line.setAttribute('stroke', '#b35900');
+    line.setAttribute('stroke-width', '2');
+    line.setAttribute('stroke-dasharray', '4 3');
+    composerMapSvgEl.appendChild(line);
+  }
+}
+
+function renderComposerMap() {
+  const items = getDraftMapItems();
+  if (items.length === 0) {
+    composerMapWrapEl.hidden = true;
+    composerMapNodesEl.innerHTML = '';
+    composerMapEdgesEl.innerHTML = '';
+    composerMapSvgEl.innerHTML = '';
+    return;
+  }
+
+  composerMapWrapEl.hidden = false;
+  const activeKeys = new Set(items.map((i) => i.key));
+  pendingEdges = pendingEdges.filter(
+    (e) => activeKeys.has(e.from) && activeKeys.has(e.to)
+  );
+
+  const labelByKey = new Map(items.map((i) => [i.key, i.label]));
+
+  composerMapNodesEl.innerHTML = '';
+  for (const item of items) {
+    const el = document.createElement('div');
+    el.className = item.isHashtag ? 'map-node is-hashtag' : 'map-node';
+    el.draggable = true;
+    el.dataset.mapKey = item.key;
+
+    const title = document.createElement('span');
+    title.textContent = item.label;
+    el.appendChild(title);
+
+    const sub = document.createElement('span');
+    sub.className = 'map-node-sub';
+    sub.textContent = item.isHashtag ? 'new node' : item.source;
+    el.appendChild(sub);
+
+    // Show any #hashtags merged into this node as pending aliases
+    const merges = pendingAliasMerges.filter((m) => m.targetNodeId === item.key);
+    for (const merge of merges) {
+      const badge = document.createElement('span');
+      badge.className = 'map-node-merged';
+      badge.textContent = `+ alias "${merge.tag}"`;
+      const unmergeBtn = document.createElement('button');
+      unmergeBtn.type = 'button';
+      unmergeBtn.className = 'pill-remove';
+      unmergeBtn.textContent = '×';
+      unmergeBtn.title = `Unmerge #${merge.tag}`;
+      unmergeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pendingAliasMerges = pendingAliasMerges.filter(
+          (m) => !(m.tag === merge.tag && m.targetNodeId === merge.targetNodeId)
+        );
+        renderComposerMap();
+      });
+      badge.appendChild(unmergeBtn);
+      el.appendChild(badge);
+    }
+
+    el.addEventListener('dragstart', (e) => {
+      draggedMapKey = item.key;
+      e.dataTransfer?.setData('text/plain', item.key);
+    });
+
+    el.addEventListener('dragover', (e) => {
+      if (draggedMapKey && draggedMapKey !== item.key) {
+        e.preventDefault();
+        el.classList.add('is-drop-target');
+      }
+    });
+
+    el.addEventListener('dragleave', () => {
+      el.classList.remove('is-drop-target');
+    });
+
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.classList.remove('is-drop-target');
+      const sourceKey = draggedMapKey || e.dataTransfer?.getData('text/plain');
+      draggedMapKey = null;
+      if (!sourceKey || sourceKey === item.key) return;
+
+      const sourceItem = items.find((i) => i.key === sourceKey);
+      if (!sourceItem) return;
+
+      // Dragging a new #hashtag onto an existing node merges it as an alias!
+      if (sourceItem.isHashtag && !item.isHashtag && sourceItem.rawTag) {
+        pendingAliasMerges.push({ tag: sourceItem.rawTag, targetNodeId: item.key });
+        renderComposerMap();
+        showToast(`Will add "${sourceItem.rawTag}" as alias for ${item.label} on Save`);
+        return;
+      }
+
+      // Otherwise, create a pending edge between the two nodes
+      const exists = pendingEdges.some(
+        (edge) =>
+          (edge.from === sourceKey && edge.to === item.key) ||
+          (edge.from === item.key && edge.to === sourceKey)
+      );
+      if (!exists) {
+        pendingEdges.push({ from: sourceKey, to: item.key, kind: EDGE_KINDS[0] });
+        renderComposerMap();
+      }
+    });
+
+    composerMapNodesEl.appendChild(el);
+  }
+
+  composerMapEdgesEl.innerHTML = '';
+  for (let idx = 0; idx < pendingEdges.length; idx += 1) {
+    const edge = pendingEdges[idx];
+    const pill = document.createElement('span');
+    pill.className = 'map-edge-pill';
+
+    const fromSpan = document.createElement('span');
+    fromSpan.textContent = labelByKey.get(edge.from) || edge.from;
+
+    const kindBtn = document.createElement('button');
+    kindBtn.type = 'button';
+    kindBtn.className = 'map-edge-kind';
+    kindBtn.title = 'Click to change relation kind';
+    kindBtn.textContent = edge.kind.replace(/_/g, ' ');
+    kindBtn.addEventListener('click', () => {
+      const nextIdx = (EDGE_KINDS.indexOf(edge.kind) + 1) % EDGE_KINDS.length;
+      edge.kind = EDGE_KINDS[nextIdx];
+      renderComposerMap();
+    });
+
+    const toSpan = document.createElement('span');
+    toSpan.textContent = labelByKey.get(edge.to) || edge.to;
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'pill-remove';
+    removeBtn.textContent = '×';
+    removeBtn.title = 'Remove connection';
+    removeBtn.addEventListener('click', () => {
+      pendingEdges.splice(idx, 1);
+      renderComposerMap();
+    });
+
+    pill.append(fromSpan, kindBtn, toSpan, removeBtn);
+    composerMapEdgesEl.appendChild(pill);
+  }
+
+  requestAnimationFrame(drawComposerMapEdges);
 }
 
 async function refreshTomlPreviewIfOpen() {
@@ -802,6 +1382,8 @@ async function refreshTomlPreviewIfOpen() {
 async function syncAllViews() {
   renderRefineList();
   renderAttached();
+  renderPostHighlights();
+  renderComposerMap();
   await refreshSuggestions();
   await refreshTomlPreviewIfOpen();
   if (!invoke) {
@@ -841,9 +1423,26 @@ mediaInputEl.addEventListener('change', () => {
   mediaCountEl.textContent = count === 0 ? 'No photos selected' : `${count} photo(s) selected`;
 });
 
-postTextEl.addEventListener('input', refreshSuggestions);
+postTextEl.addEventListener('input', () => {
+  renderPostHighlights();
+  renderComposerMap();
+  refreshSuggestions();
+});
+postTextEl.addEventListener('scroll', () => {
+  postHighlightsEl.scrollTop = postTextEl.scrollTop;
+});
 linkSearchEl.addEventListener('input', refreshSuggestions);
 refineFilterEl.addEventListener('input', renderRefineList);
+
+for (const btn of refineFilterButtons) {
+  btn.addEventListener('click', () => {
+    refineFilterMode = btn.dataset.filter || 'all';
+    for (const other of refineFilterButtons) {
+      other.classList.toggle('active', other === btn);
+    }
+    renderRefineList();
+  });
+}
 
 toggleTomlPreviewBtn.addEventListener('click', async () => {
   const opening = tomlPreviewEl.hidden;
@@ -941,6 +1540,58 @@ postBtnEl.addEventListener('click', async () => {
   const text = postTextEl.value.trim();
   if (!text) return;
 
+  const createdTags = [];
+  let mergedAliases = 0;
+  let savedEdges = 0;
+
+  // 1. Commit any #hashtags merged as aliases via drag-and-drop
+  for (const merge of pendingAliasMerges) {
+    const ok = await apiAddAlias(merge.targetNodeId, merge.tag);
+    if (ok) mergedAliases += 1;
+    if (!attachedNodes.includes(merge.targetNodeId)) {
+      attachedNodes.push(merge.targetNodeId);
+    }
+  }
+
+  // 2. Auto-link or create remaining #hashtags
+  for (const tag of extractHashtags(text)) {
+    const wasMerged = pendingAliasMerges.some(
+      (m) => m.tag.toLowerCase() === tag.toLowerCase()
+    );
+    if (wasMerged) continue;
+
+    let node = findNodeForHashtag(tag);
+    if (!node) {
+      const candidate = buildNodeFromHashtag(tag);
+      const ok = await apiAddNode(candidate);
+      if (ok) {
+        node = nodeById(candidate.id) || candidate;
+        createdTags.push(`#${tag}`);
+      }
+    }
+    if (node && !attachedNodes.includes(node.id)) {
+      attachedNodes.push(node.id);
+    }
+  }
+
+  // 3. Auto-attach nodes matched in prose + commit confirmed edges
+  for (const item of getDraftMapItems()) {
+    if (!item.isHashtag && !attachedNodes.includes(item.id)) {
+      attachedNodes.push(item.id);
+    }
+  }
+
+  for (const edge of pendingEdges) {
+    const ok = await apiAddEdge({
+      from: edge.from,
+      to: edge.to,
+      kind: edge.kind,
+      note: null,
+      citations: [],
+    });
+    if (ok) savedEdges += 1;
+  }
+
   const post = {
     id: `post-${Date.now()}`,
     text,
@@ -966,10 +1617,23 @@ postBtnEl.addEventListener('click', async () => {
   mediaInputEl.value = '';
   mediaCountEl.textContent = 'No photos selected';
   attachedNodes = [];
+  pendingEdges = [];
+  pendingAliasMerges = [];
   pendingLearn = null;
   renderLearnPrompt();
   renderAttached();
+  renderPostHighlights();
+  renderComposerMap();
+  renderRefineList();
   refreshSuggestions();
+
+  const summaryParts = [];
+  if (createdTags.length > 0) summaryParts.push(`created ${createdTags.join(', ')}`);
+  if (mergedAliases > 0) summaryParts.push(`+${mergedAliases} alias${mergedAliases === 1 ? '' : 'es'}`);
+  if (savedEdges > 0) summaryParts.push(`+${savedEdges} connection${savedEdges === 1 ? '' : 's'}`);
+  if (summaryParts.length > 0) {
+    showToast(`Saved memory · ${summaryParts.join(' · ')}`);
+  }
 });
 
 async function init() {
