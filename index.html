@@ -283,17 +283,30 @@
 
         <section id="glossary-panel-places" class="card dictionary-card" aria-label="Places" hidden>
           <div class="dictionary-col">
-            <h3>Places <span class="muted">locations</span></h3>
+            <h3>Places <span class="muted">drag shops/chains onto areas to link</span></h3>
             <form id="add-place-form" class="add-alias-form">
               <input
                 type="text"
                 id="glossary-place-input"
                 class="add-alias-input"
                 list="place-suggestions"
-                placeholder="+ Add place (e.g. Kovan)..."
+                placeholder="+ Add place (e.g. Kovan, Heng Long Porridge, McDonald's)..."
               />
+              <select id="glossary-place-category" class="connector-select" aria-label="Place category">
+                <option value="area">Area</option>
+                <option value="shop">Shop</option>
+                <option value="park">Park</option>
+                <option value="chain">Restaurant Chain</option>
+              </select>
               <button type="submit" class="secondary-btn">Add</button>
             </form>
+            <div class="refine-filters" role="group" aria-label="Place category filter">
+              <button type="button" class="filter-pill place-cat-pill active" data-place-cat="all">All</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="area">Areas</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="shop">Shops</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="park">Parks</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="chain">Restaurant Chains</button>
+            </div>
             <div id="glossary-places-list" class="alias-chips"></div>
           </div>
         </section>
