@@ -797,7 +797,7 @@ async function refreshSuggestions() {
   if (hits.length === 0 && query.trim()) {
     const empty = document.createElement('div');
     empty.className = 'muted';
-    empty.textContent = 'No matching nodes yet — try Refine Aliases to teach this phrase.';
+    empty.textContent = 'No matching nodes yet — try See Glossary to teach this phrase.';
     suggestionsEl.appendChild(empty);
     return;
   }
