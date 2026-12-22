@@ -745,29 +745,28 @@ function renderPlacesList() {
       input.select();
     });
 
+    const query = entry.areas && entry.areas.length > 0
+      ? `${place} ${entry.areas[0]}`
+      : place;
+    let mapFrame = document.createElement('iframe');
+    mapFrame.className = 'place-map-frame';
+    mapFrame.loading = 'lazy';
+    mapFrame.referrerPolicy = 'no-referrer-when-downgrade';
+    mapFrame.src = `https://maps.google.com/maps?q=${encodeURIComponent(query)}&output=embed`;
+
     const mapBtn = document.createElement('button');
     mapBtn.type = 'button';
     mapBtn.className = 'map-edge-custom-btn';
-    mapBtn.textContent = 'Map';
-    mapBtn.title = `Show "${place}" on Google Maps`;
-    let mapFrame = null;
+    mapBtn.textContent = 'Hide Map';
+    mapBtn.title = `Toggle Google Map for "${place}"`;
     mapBtn.addEventListener('click', () => {
-      if (mapFrame) {
-        mapFrame.remove();
-        mapFrame = null;
-        mapBtn.textContent = 'Map';
-        return;
+      if (mapFrame.hidden) {
+        mapFrame.hidden = false;
+        mapBtn.textContent = 'Hide Map';
+      } else {
+        mapFrame.hidden = true;
+        mapBtn.textContent = 'Show Map';
       }
-      const query = entry.areas && entry.areas.length > 0
-        ? `${place} ${entry.areas[0]}`
-        : place;
-      mapFrame = document.createElement('iframe');
-      mapFrame.className = 'place-map-frame';
-      mapFrame.loading = 'lazy';
-      mapFrame.referrerPolicy = 'no-referrer-when-downgrade';
-      mapFrame.src = `https://maps.google.com/maps?q=${encodeURIComponent(query)}&output=embed`;
-      card.appendChild(mapFrame);
-      mapBtn.textContent = 'Hide';
     });
 
     const delBtn = document.createElement('button');
@@ -791,7 +790,7 @@ function renderPlacesList() {
     rightBtns.append(mapBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
-    card.append(catBadge, photoZone, photoInput, footer);
+    card.append(catBadge, photoZone, photoInput, footer, mapFrame);
 
     if (entry.areas && entry.areas.length > 0) {
       const areaChips = document.createElement('div');
