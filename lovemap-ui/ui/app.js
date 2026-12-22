@@ -85,6 +85,8 @@ const nodesSubfiltersEl = document.getElementById('nodes-subfilters');
 const glossaryPanelPlacesEl = document.getElementById('glossary-panel-places');
 const addPlaceFormEl = document.getElementById('add-place-form');
 const glossaryPlaceInputEl = document.getElementById('glossary-place-input');
+const glossaryPlaceCategoryEl = document.getElementById('glossary-place-category');
+const placeCatButtons = Array.from(document.querySelectorAll('.place-cat-pill'));
 const glossaryPlacesListEl = document.getElementById('glossary-places-list');
 const glossaryPanelCommonEl = document.getElementById('glossary-panel-common');
 const glossaryPanelConnectorsEl = document.getElementById('glossary-panel-connectors');
@@ -149,7 +151,9 @@ let nodesCache = [];
 let commonWordsCache = [];
 let customConnectorsCache = [];
 let standardEdgesCache = [];
-let placesCache = [];
+let placesCache = []; // [{ name, category: 'area'|'shop'|'park'|'chain', areas: string[] }]
+let activePlaceCategory = 'all';
+let draggedPlaceName = null;
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
@@ -518,10 +522,30 @@ function fuzzyMatches(haystack, query) {
   return qi === q.length;
 }
 
+const PLACE_CATEGORY_LABELS = {
+  area: 'Area',
+  shop: 'Shop',
+  park: 'Park',
+  chain: 'Restaurant Chain',
+};
+
+function normalizePlaceEntry(raw) {
+  if (typeof raw === 'string') {
+    return { name: raw.trim(), category: 'area', areas: [] };
+  }
+  return {
+    name: String(raw?.name || '').trim(),
+    category: PLACE_CATEGORY_LABELS[raw?.category] ? raw.category : 'area',
+    areas: Array.isArray(raw?.areas) ? raw.areas.map(String) : [],
+  };
+}
+
 function loadPlaces() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_PLACES_KEY) || '[]');
-    placesCache = Array.isArray(saved) ? saved : [];
+    placesCache = Array.isArray(saved)
+      ? saved.map(normalizePlaceEntry).filter((p) => p.name)
+      : [];
   } catch {
     placesCache = [];
   }
@@ -529,8 +553,8 @@ function loadPlaces() {
   for (const p of postsCache) {
     if (!p.place_label) continue;
     for (const part of p.place_label.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)) {
-      if (!placesCache.some((x) => x.toLowerCase() === part.toLowerCase())) {
-        placesCache.push(part);
+      if (!placesCache.some((x) => x.name.toLowerCase() === part.toLowerCase())) {
+        placesCache.push({ name: part, category: 'area', areas: [] });
       }
     }
   }
@@ -571,7 +595,10 @@ function renderPlacesList() {
     glossaryCountPlacesEl.textContent = String(placesCache.length);
   }
   const q = refineFilterEl.value.trim();
-  const visible = placesCache.filter((p) => fuzzyMatches(p, q));
+  const visible = placesCache.filter((p) => {
+    if (activePlaceCategory !== 'all' && p.category !== activePlaceCategory) return false;
+    return fuzzyMatches(`${p.name} ${PLACE_CATEGORY_LABELS[p.category]} ${(p.areas || []).join(' ')}`, q);
+  });
   glossaryPlacesListEl.innerHTML = '';
   if (visible.length === 0) {
     const empty = document.createElement('span');
@@ -579,15 +606,49 @@ function renderPlacesList() {
     empty.textContent =
       placesCache.length === 0
         ? 'No places yet — add one above or tag a Place in New Post.'
-        : 'No places match your search.';
+        : 'No places match your filter.';
     glossaryPlacesListEl.appendChild(empty);
     return;
   }
 
   const photos = loadPlacePhotos();
-  for (const place of visible) {
+  for (const entry of visible) {
+    const place = entry.name;
     const card = document.createElement('div');
     card.className = 'place-card';
+    card.draggable = true;
+
+    card.addEventListener('dragstart', (e) => {
+      draggedPlaceName = place;
+      e.dataTransfer?.setData('text/plain', place);
+    });
+    card.addEventListener('dragover', (e) => {
+      if (draggedPlaceName && draggedPlaceName !== place && entry.category === 'area') {
+        e.preventDefault();
+        card.style.borderColor = 'var(--accent)';
+      }
+    });
+    card.addEventListener('dragleave', () => {
+      card.style.borderColor = '';
+    });
+    card.addEventListener('drop', (e) => {
+      card.style.borderColor = '';
+      if (!draggedPlaceName || draggedPlaceName === place || entry.category !== 'area') return;
+      e.preventDefault();
+      const sourceEntry = placesCache.find((p) => p.name === draggedPlaceName);
+      draggedPlaceName = null;
+      if (!sourceEntry) return;
+      if (!sourceEntry.areas.some((a) => a.toLowerCase() === place.toLowerCase())) {
+        sourceEntry.areas.push(place);
+        savePlaces();
+        renderPlacesList();
+        showToast(`Linked "${sourceEntry.name}" → ${place}`);
+      }
+    });
+
+    const catBadge = document.createElement('span');
+    catBadge.className = 'profile-role-badge';
+    catBadge.textContent = PLACE_CATEGORY_LABELS[entry.category] || 'Area';
 
     const photoZone = document.createElement('div');
     photoZone.className = 'profile-photo-zone';
@@ -663,8 +724,7 @@ function renderPlacesList() {
       const commit = () => {
         const next = input.value.trim();
         if (next && next !== place) {
-          const idx = placesCache.indexOf(place);
-          if (idx !== -1) placesCache[idx] = next;
+          entry.name = next;
           if (savedPhoto) {
             savePlacePhoto(next, savedPhoto);
             savePlacePhoto(place, null);
@@ -691,7 +751,7 @@ function renderPlacesList() {
     delBtn.textContent = '×';
     delBtn.title = `Delete "${place}"`;
     delBtn.addEventListener('click', () => {
-      placesCache = placesCache.filter((p) => p !== place);
+      placesCache = placesCache.filter((p) => p.name !== place);
       savePlacePhoto(place, null);
       savePlaces();
       updatePlaceSuggestions();
@@ -700,7 +760,30 @@ function renderPlacesList() {
     });
 
     footer.append(labelBtn, delBtn);
-    card.append(photoZone, photoInput, footer);
+    card.append(catBadge, photoZone, photoInput, footer);
+
+    if (entry.areas && entry.areas.length > 0) {
+      const areaChips = document.createElement('div');
+      areaChips.className = 'place-chips';
+      for (const areaName of entry.areas) {
+        const chip = document.createElement('span');
+        chip.className = 'place-chip';
+        chip.textContent = areaName;
+        const rmArea = document.createElement('button');
+        rmArea.type = 'button';
+        rmArea.className = 'pill-remove';
+        rmArea.textContent = '×';
+        rmArea.addEventListener('click', () => {
+          entry.areas = entry.areas.filter((a) => a !== areaName);
+          savePlaces();
+          renderPlacesList();
+        });
+        chip.appendChild(rmArea);
+        areaChips.appendChild(chip);
+      }
+      card.appendChild(areaChips);
+    }
+
     glossaryPlacesListEl.appendChild(card);
   }
 }
@@ -2684,7 +2767,7 @@ function updatePlaceSuggestions() {
   }
 
   // 2. Include saved places & known node titles/aliases
-  for (const place of placesCache) addOpt(place);
+  for (const place of placesCache) addOpt(place.name);
   for (const node of nodesCache) {
     addOpt(node.title);
     for (const alias of node.aliases || []) {
@@ -3384,15 +3467,26 @@ if (addPlaceFormEl) {
   addPlaceFormEl.addEventListener('submit', (e) => {
     e.preventDefault();
     const val = glossaryPlaceInputEl.value.trim();
+    const category = glossaryPlaceCategoryEl?.value || 'area';
     if (!val) return;
-    if (!placesCache.some((p) => p.toLowerCase() === val.toLowerCase())) {
-      placesCache.push(val);
+    if (!placesCache.some((p) => p.name.toLowerCase() === val.toLowerCase())) {
+      placesCache.push({ name: val, category, areas: [] });
       savePlaces();
       updatePlaceSuggestions();
       renderPlacesList();
-      showToast(`Added place "${val}"`);
+      showToast(`Added ${PLACE_CATEGORY_LABELS[category] || 'Place'} "${val}"`);
     }
     glossaryPlaceInputEl.value = '';
+  });
+}
+
+for (const btn of placeCatButtons) {
+  btn.addEventListener('click', () => {
+    activePlaceCategory = btn.dataset.placeCat || 'all';
+    for (const other of placeCatButtons) {
+      other.classList.toggle('active', other === btn);
+    }
+    renderPlacesList();
   });
 }
 
@@ -3697,8 +3791,8 @@ postBtnEl.addEventListener('click', async () => {
   }
   const placeLabel = selectedPlaces.length > 0 ? selectedPlaces.join(', ') : null;
   for (const p of selectedPlaces) {
-    if (!placesCache.some((x) => x.toLowerCase() === p.toLowerCase())) {
-      placesCache.push(p);
+    if (!placesCache.some((x) => x.name.toLowerCase() === p.toLowerCase())) {
+      placesCache.push({ name: p, category: 'area', areas: [] });
     }
   }
   savePlaces();
