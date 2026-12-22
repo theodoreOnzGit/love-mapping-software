@@ -1519,7 +1519,9 @@ function renderRefineList() {
   const filter = refineFilterEl.value.trim();
   const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
   const connectorSet = new Set(customConnectorsCache.map((c) => c.phrase.toLowerCase()));
+  const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
+    if (profileIds.has(node.id.toLowerCase())) return false;
     const t = node.title.trim().toLowerCase();
     return !commonSet.has(t) && !connectorSet.has(t);
   });
