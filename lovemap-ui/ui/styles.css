@@ -415,6 +415,41 @@ input[type="text"]:focus {
   color: var(--accent);
 }
 
+.map-node.is-dimmed {
+  opacity: 0.36;
+  filter: saturate(0.45);
+}
+
+.map-node.is-dimmed:hover {
+  opacity: 0.82;
+  filter: none;
+}
+
+.map-edge-pill.is-confirmed {
+  border-color: var(--green-border);
+  background: var(--green-soft);
+}
+
+.map-edge-pill.is-dimmed {
+  opacity: 0.42;
+}
+
+.map-edge-confirm {
+  border: none;
+  background: var(--green);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.08rem 0.45rem;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-edge-confirm:hover {
+  filter: brightness(0.92);
+}
+
 .map-node.is-drop-target {
   transform: scale(1.04);
   box-shadow: 0 0 0 3px rgba(179, 89, 0, 0.22);

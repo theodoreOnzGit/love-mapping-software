@@ -78,7 +78,8 @@ let nodesCache = [];
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
-let pendingEdges = []; // [{ from, to, kind }]
+let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
+let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let draggedMapKey = null;
 let refineFilterMode = 'all'; // 'all' | 'no-aliases' | 'unused'
@@ -1191,7 +1192,109 @@ function getDraftMapItems() {
   return items;
 }
 
-function drawComposerMapEdges() {
+function edgePairKey(a, b) {
+  return [a, b].sort().join('::');
+}
+
+function inferEdgeKindFromBridge(bridgeText) {
+  const lower = bridgeText.toLowerCase();
+  if (/\b(because|due to|caused|from)\b/.test(lower)) return 'caused_by';
+  if (/\b(helped|supported|encouraged|blessed)\b/.test(lower)) return 'supported_by';
+  if (/\b(solved|fixed|resolved|healed)\b/.test(lower)) return 'solved_by';
+  return 'relates_to';
+}
+
+function splitSentences(text) {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function findItemMentionsInSentence(sentence, items) {
+  const hits = [];
+  for (const item of items) {
+    let pos = -1;
+    if (item.isHashtag && item.rawTag) {
+      const idx = sentence.toLowerCase().indexOf(`#${item.rawTag.toLowerCase()}`);
+      if (idx !== -1) pos = idx;
+    } else {
+      const node = nodeById(item.id);
+      const terms = node ? [node.title, ...(node.aliases || [])] : [item.label];
+      for (const t of terms) {
+        const re = new RegExp(`(^|[^a-zA-Z0-9_])(${escapeRegExp(t)})(?=$|[^a-zA-Z0-9_])`, 'i');
+        const m = re.exec(sentence);
+        if (m) {
+          const start = m.index + m[1].length;
+          if (pos === -1 || start < pos) pos = start;
+        }
+      }
+      // Also check #hashtag form of existing node
+      for (const tag of extractHashtags(sentence)) {
+        const matched = findNodeForHashtag(tag);
+        if (matched && matched.id === item.id) {
+          const idx = sentence.toLowerCase().indexOf(`#${tag.toLowerCase()}`);
+          if (idx !== -1 && (pos === -1 || idx < pos)) pos = idx;
+        }
+      }
+    }
+    if (pos !== -1) {
+      hits.push({ key: item.key, pos });
+    }
+  }
+  hits.sort((a, b) => a.pos - b.pos);
+  return hits;
+}
+
+function computeProgressiveDraftMap(items) {
+  const sentences = splitSentences(postTextEl.value);
+  const itemSentenceIdx = new Map();
+  const proposedEdges = [];
+  const seenProposed = new Set();
+
+  sentences.forEach((sentence, sIdx) => {
+    const mentions = findItemMentionsInSentence(sentence, items);
+    for (const m of mentions) {
+      if (!itemSentenceIdx.has(m.key)) {
+        itemSentenceIdx.set(m.key, sIdx);
+      }
+    }
+    for (let i = 0; i + 1 < mentions.length; i += 1) {
+      const from = mentions[i].key;
+      const to = mentions[i + 1].key;
+      if (from === to) continue;
+      const pairKey = edgePairKey(from, to);
+      if (seenProposed.has(pairKey) || dismissedProposedEdges.has(pairKey)) continue;
+      seenProposed.add(pairKey);
+      const bridge = sentence.slice(mentions[i].pos, mentions[i + 1].pos);
+      proposedEdges.push({
+        from,
+        to,
+        kind: inferEdgeKindFromBridge(bridge),
+        sentenceIdx: sIdx,
+        pairKey,
+      });
+    }
+  });
+
+  // Determine the furthest active sentence: starts at 0 and advances as
+  // connections in earlier sentences are confirmed/drawn.
+  const confirmedPairs = new Set(pendingEdges.map((e) => edgePairKey(e.from, e.to)));
+  let activeSentenceIdx = 0;
+  for (let sIdx = 0; sIdx < sentences.length; sIdx += 1) {
+    const edgesInSentence = proposedEdges.filter((e) => e.sentenceIdx === sIdx);
+    const hasUnconfirmed = edgesInSentence.some((e) => !confirmedPairs.has(e.pairKey));
+    if (hasUnconfirmed) {
+      activeSentenceIdx = sIdx;
+      break;
+    }
+    activeSentenceIdx = sIdx + 1;
+  }
+
+  return { sentences, itemSentenceIdx, proposedEdges, confirmedPairs, activeSentenceIdx };
+}
+
+function drawComposerMapEdges(allEdges) {
   composerMapSvgEl.innerHTML = '';
   const canvasRect = composerMapCanvasEl.getBoundingClientRect();
   if (canvasRect.width === 0 || canvasRect.height === 0) return;
@@ -1201,7 +1304,7 @@ function drawComposerMapEdges() {
     nodeEls.set(el.dataset.mapKey, el);
   }
 
-  for (const edge of pendingEdges) {
+  for (const edge of allEdges) {
     const fromEl = nodeEls.get(edge.from);
     const toEl = nodeEls.get(edge.to);
     if (!fromEl || !toEl) continue;
@@ -1218,9 +1321,19 @@ function drawComposerMapEdges() {
     line.setAttribute('y1', String(y1));
     line.setAttribute('x2', String(x2));
     line.setAttribute('y2', String(y2));
-    line.setAttribute('stroke', '#b35900');
-    line.setAttribute('stroke-width', '2');
-    line.setAttribute('stroke-dasharray', '4 3');
+    if (edge.confirmed) {
+      line.setAttribute('stroke', '#1f6f3d');
+      line.setAttribute('stroke-width', '2.2');
+    } else if (edge.dimmed) {
+      line.setAttribute('stroke', '#b8b0a4');
+      line.setAttribute('stroke-width', '1.5');
+      line.setAttribute('stroke-dasharray', '3 4');
+      line.setAttribute('opacity', '0.45');
+    } else {
+      line.setAttribute('stroke', '#b35900');
+      line.setAttribute('stroke-width', '2');
+      line.setAttribute('stroke-dasharray', '4 3');
+    }
     composerMapSvgEl.appendChild(line);
   }
 }
@@ -1241,12 +1354,33 @@ function renderComposerMap() {
     (e) => activeKeys.has(e.from) && activeKeys.has(e.to)
   );
 
+  const {
+    itemSentenceIdx,
+    proposedEdges,
+    confirmedPairs,
+    activeSentenceIdx,
+  } = computeProgressiveDraftMap(items);
+
   const labelByKey = new Map(items.map((i) => [i.key, i.label]));
+  const connectedConfirmedNodes = new Set();
+  for (const e of pendingEdges) {
+    connectedConfirmedNodes.add(e.from);
+    connectedConfirmedNodes.add(e.to);
+  }
 
   composerMapNodesEl.innerHTML = '';
   for (const item of items) {
+    const sIdx = itemSentenceIdx.has(item.key) ? itemSentenceIdx.get(item.key) : 0;
+    const isDimmed =
+      item.source !== 'tagged' &&
+      !connectedConfirmedNodes.has(item.key) &&
+      sIdx > activeSentenceIdx;
+
     const el = document.createElement('div');
-    el.className = item.isHashtag ? 'map-node is-hashtag' : 'map-node';
+    const classes = ['map-node'];
+    if (item.isHashtag) classes.push('is-hashtag');
+    if (isDimmed) classes.push('is-dimmed');
+    el.className = classes.join(' ');
     el.draggable = true;
     el.dataset.mapKey = item.key;
 
@@ -1315,12 +1449,10 @@ function renderComposerMap() {
         return;
       }
 
-      // Otherwise, create a pending edge between the two nodes
-      const exists = pendingEdges.some(
-        (edge) =>
-          (edge.from === sourceKey && edge.to === item.key) ||
-          (edge.from === item.key && edge.to === sourceKey)
-      );
+      // Otherwise, create/confirm a pending edge between the two nodes
+      const pairKey = edgePairKey(sourceKey, item.key);
+      dismissedProposedEdges.delete(pairKey);
+      const exists = pendingEdges.some((edge) => edgePairKey(edge.from, edge.to) === pairKey);
       if (!exists) {
         pendingEdges.push({ from: sourceKey, to: item.key, kind: EDGE_KINDS[0] });
         renderComposerMap();
@@ -1330,11 +1462,27 @@ function renderComposerMap() {
     composerMapNodesEl.appendChild(el);
   }
 
-  composerMapEdgesEl.innerHTML = '';
+  // Combine confirmed edges + auto-proposed edges for rendering
+  const allEdges = [];
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
-    const edge = pendingEdges[idx];
+    allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
+  }
+  for (const prop of proposedEdges) {
+    if (confirmedPairs.has(prop.pairKey)) continue;
+    allEdges.push({
+      ...prop,
+      confirmed: false,
+      dimmed: prop.sentenceIdx > activeSentenceIdx,
+    });
+  }
+
+  composerMapEdgesEl.innerHTML = '';
+  for (const edge of allEdges) {
     const pill = document.createElement('span');
-    pill.className = 'map-edge-pill';
+    const pillClasses = ['map-edge-pill'];
+    if (edge.confirmed) pillClasses.push('is-confirmed');
+    if (edge.dimmed) pillClasses.push('is-dimmed');
+    pill.className = pillClasses.join(' ');
 
     const fromSpan = document.createElement('span');
     fromSpan.textContent = labelByKey.get(edge.from) || edge.from;
@@ -1345,13 +1493,32 @@ function renderComposerMap() {
     kindBtn.title = 'Click to change relation kind';
     kindBtn.textContent = edge.kind.replace(/_/g, ' ');
     kindBtn.addEventListener('click', () => {
-      const nextIdx = (EDGE_KINDS.indexOf(edge.kind) + 1) % EDGE_KINDS.length;
-      edge.kind = EDGE_KINDS[nextIdx];
+      const nextKind = EDGE_KINDS[(EDGE_KINDS.indexOf(edge.kind) + 1) % EDGE_KINDS.length];
+      if (edge.confirmed) {
+        pendingEdges[edge.confirmedIdx].kind = nextKind;
+      } else {
+        pendingEdges.push({ from: edge.from, to: edge.to, kind: nextKind });
+      }
       renderComposerMap();
     });
 
     const toSpan = document.createElement('span');
     toSpan.textContent = labelByKey.get(edge.to) || edge.to;
+
+    pill.append(fromSpan, kindBtn, toSpan);
+
+    if (!edge.confirmed) {
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'map-edge-confirm';
+      confirmBtn.title = 'Confirm this connection';
+      confirmBtn.textContent = '✓';
+      confirmBtn.addEventListener('click', () => {
+        pendingEdges.push({ from: edge.from, to: edge.to, kind: edge.kind });
+        renderComposerMap();
+      });
+      pill.appendChild(confirmBtn);
+    }
 
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
@@ -1359,15 +1526,18 @@ function renderComposerMap() {
     removeBtn.textContent = '×';
     removeBtn.title = 'Remove connection';
     removeBtn.addEventListener('click', () => {
-      pendingEdges.splice(idx, 1);
+      if (edge.confirmed) {
+        pendingEdges.splice(edge.confirmedIdx, 1);
+      }
+      dismissedProposedEdges.add(edgePairKey(edge.from, edge.to));
       renderComposerMap();
     });
 
-    pill.append(fromSpan, kindBtn, toSpan, removeBtn);
+    pill.appendChild(removeBtn);
     composerMapEdgesEl.appendChild(pill);
   }
 
-  requestAnimationFrame(drawComposerMapEdges);
+  requestAnimationFrame(() => drawComposerMapEdges(allEdges));
 }
 
 async function refreshTomlPreviewIfOpen() {
@@ -1574,14 +1744,21 @@ postBtnEl.addEventListener('click', async () => {
     }
   }
 
-  // 3. Auto-attach nodes matched in prose + commit confirmed edges
-  for (const item of getDraftMapItems()) {
+  // 3. Auto-attach nodes matched in prose + commit confirmed & proposed edges
+  const draftItems = getDraftMapItems();
+  const { proposedEdges, confirmedPairs } = computeProgressiveDraftMap(draftItems);
+  for (const item of draftItems) {
     if (!item.isHashtag && !attachedNodes.includes(item.id)) {
       attachedNodes.push(item.id);
     }
   }
 
-  for (const edge of pendingEdges) {
+  const edgesToSave = [
+    ...pendingEdges,
+    ...proposedEdges.filter((p) => !confirmedPairs.has(p.pairKey)),
+  ];
+
+  for (const edge of edgesToSave) {
     const ok = await apiAddEdge({
       from: edge.from,
       to: edge.to,
@@ -1618,6 +1795,7 @@ postBtnEl.addEventListener('click', async () => {
   mediaCountEl.textContent = 'No photos selected';
   attachedNodes = [];
   pendingEdges = [];
+  dismissedProposedEdges = new Set();
   pendingAliasMerges = [];
   pendingLearn = null;
   renderLearnPrompt();
