@@ -527,7 +527,7 @@ function renderStandardEdgesList() {
     for (const kind of EDGE_KINDS) {
       const opt = document.createElement('option');
       opt.value = `kind:${kind}`;
-      opt.textContent = kind.replace(/_/g, ' ');
+      opt.textContent = formatEdgeKindLabel(kind);
       select.appendChild(opt);
     }
     for (const c of customConnectorsCache) {
@@ -2000,6 +2000,80 @@ function getDraftMapItems() {
   return items;
 }
 
+function formatEdgeKindLabel(kind) {
+  if (kind === 'alias_of') return 'also known as';
+  return String(kind || '').replace(/_/g, ' ');
+}
+
+let activeContextMenuEl = null;
+function closeNodeContextMenu() {
+  if (activeContextMenuEl) {
+    activeContextMenuEl.remove();
+    activeContextMenuEl = null;
+  }
+}
+
+function openAliasContextMenu(x, y, sourceItem) {
+  closeNodeContextMenu();
+  const targets = nodesCache.filter((n) => n.id !== sourceItem.key);
+  const menu = document.createElement('div');
+  menu.className = 'node-context-menu';
+  menu.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - 260)}px`;
+
+  const title = document.createElement('div');
+  title.className = 'node-context-title';
+  title.textContent = `${sourceItem.label} is also known as…`;
+  menu.appendChild(title);
+
+  if (targets.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.style.padding = '0.35rem 0.5rem';
+    empty.style.fontSize = '0.78rem';
+    empty.textContent = 'No existing glossary nodes yet.';
+    menu.appendChild(empty);
+  } else {
+    for (const target of targets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'node-context-item';
+      btn.textContent = target.title;
+      btn.addEventListener('click', () => {
+        if (!attachedNodes.includes(target.id)) {
+          attachedNodes.push(target.id);
+        }
+        const pairKey = edgePairKey(sourceItem.key, target.id);
+        dismissedProposedEdges.delete(pairKey);
+        pendingEdges = pendingEdges.filter((e) => edgePairKey(e.from, e.to) !== pairKey);
+        pendingEdges.push({
+          from: sourceItem.key,
+          to: target.id,
+          kind: 'alias_of',
+          note: null,
+        });
+        closeNodeContextMenu();
+        renderAttached();
+        renderComposerMap();
+        showToast(`Linked "${sourceItem.label}" also known as "${target.title}" (saves alias on Save)`);
+      });
+      menu.appendChild(btn);
+    }
+  }
+
+  document.body.appendChild(menu);
+  activeContextMenuEl = menu;
+}
+
+document.addEventListener('click', (e) => {
+  if (activeContextMenuEl && !activeContextMenuEl.contains(e.target)) {
+    closeNodeContextMenu();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeNodeContextMenu();
+});
+
 function edgePairKey(a, b) {
   return [a, b].sort().join('::');
 }
@@ -2337,6 +2411,11 @@ function renderComposerMap() {
       el.appendChild(badge);
     }
 
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openAliasContextMenu(e.clientX, e.clientY, item);
+    });
+
     el.addEventListener('dragstart', (e) => {
       draggedMapKey = item.key;
       e.dataTransfer?.setData('text/plain', item.key);
@@ -2417,7 +2496,7 @@ function renderComposerMap() {
     for (const kind of EDGE_KINDS) {
       const opt = document.createElement('option');
       opt.value = `kind:${kind}`;
-      opt.textContent = kind.replace(/_/g, ' ');
+      opt.textContent = formatEdgeKindLabel(kind);
       select.appendChild(opt);
     }
 
