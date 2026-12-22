@@ -615,6 +615,50 @@ input[type="text"]:focus {
   color: var(--muted);
 }
 
+.profile-photo-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 150px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.profile-photo-zone:hover,
+.profile-photo-zone.is-drop-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(254, 128, 25, 0.25);
+  color: var(--accent);
+}
+
+.profile-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-photo-clear {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  border: none;
+  background: rgba(29, 32, 33, 0.8);
+  color: #ebdbb2;
+  border-radius: 999px;
+  width: 1.5rem;
+  height: 1.5rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
 .dictionary-col .alias-chips {
   margin-top: 0.5rem;
   margin-bottom: 0;

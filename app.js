@@ -2763,6 +2763,35 @@ async function refreshTomlPreviewIfOpen() {
   }
 }
 
+const STORAGE_PROFILE_PHOTOS_KEY = 'lovemap_profile_photos_v1';
+
+function loadProfilePhotos() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_PROFILE_PHOTOS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveProfilePhoto(profileId, dataUrl) {
+  const photos = loadProfilePhotos();
+  if (dataUrl) {
+    photos[profileId] = dataUrl;
+  } else {
+    delete photos[profileId];
+  }
+  try {
+    localStorage.setItem(STORAGE_PROFILE_PHOTOS_KEY, JSON.stringify(photos));
+  } catch {}
+}
+
+function readImageFileAsDataUrl(file, onDone) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = () => onDone(String(reader.result || ''));
+  reader.readAsDataURL(file);
+}
+
 const LOVER_PROFILES = [
   { id: 'love:guy', role: 'The Guy', defaultTitle: 'The Guy', placeholder: 'His name...' },
   { id: 'love:us', role: 'Us', defaultTitle: 'Us', placeholder: 'Our couple name (e.g. Us)...' },
@@ -2803,6 +2832,64 @@ function renderProfileView() {
     const badge = document.createElement('span');
     badge.className = 'profile-role-badge';
     badge.textContent = spec.role;
+
+    const photoZone = document.createElement('div');
+    photoZone.className = 'profile-photo-zone';
+    photoZone.title = 'Drag & drop a photo here, or click to pick one';
+
+    const savedPhoto = loadProfilePhotos()[spec.id];
+    if (savedPhoto) {
+      const img = document.createElement('img');
+      img.className = 'profile-photo-img';
+      img.src = savedPhoto;
+      img.alt = `${node.title} photo`;
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'profile-photo-clear';
+      clearBtn.textContent = '×';
+      clearBtn.title = 'Remove photo';
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        saveProfilePhoto(spec.id, null);
+        renderProfileView();
+      });
+      photoZone.append(img, clearBtn);
+    } else {
+      photoZone.textContent = 'Drop photo here or click to upload';
+    }
+
+    const photoInput = document.createElement('input');
+    photoInput.type = 'file';
+    photoInput.accept = 'image/*';
+    photoInput.hidden = true;
+    photoInput.addEventListener('change', () => {
+      const file = photoInput.files?.[0];
+      photoInput.value = '';
+      readImageFileAsDataUrl(file, (dataUrl) => {
+        saveProfilePhoto(spec.id, dataUrl);
+        renderProfileView();
+        showToast(`Updated ${spec.role} photo`);
+      });
+    });
+
+    photoZone.addEventListener('click', () => photoInput.click());
+    photoZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      photoZone.classList.add('is-drop-target');
+    });
+    photoZone.addEventListener('dragleave', () => {
+      photoZone.classList.remove('is-drop-target');
+    });
+    photoZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      photoZone.classList.remove('is-drop-target');
+      const file = e.dataTransfer?.files?.[0];
+      readImageFileAsDataUrl(file, (dataUrl) => {
+        saveProfilePhoto(spec.id, dataUrl);
+        renderProfileView();
+        showToast(`Updated ${spec.role} photo`);
+      });
+    });
 
     const nameLabel = document.createElement('label');
     nameLabel.className = 'profile-field-label';
@@ -2888,7 +2975,7 @@ function renderProfileView() {
     });
     addAliasForm.append(aliasInput, addAliasBtn);
 
-    card.append(badge, nameLabel, aboutLabel, saveProfileBtn, aliasHeading, chips, addAliasForm);
+    card.append(badge, photoZone, photoInput, nameLabel, aboutLabel, saveProfileBtn, aliasHeading, chips, addAliasForm);
     profileGridEl.appendChild(card);
   }
 }
