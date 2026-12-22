@@ -43,6 +43,8 @@ const attachedEl = document.getElementById('attached-links');
 const learnPromptEl = document.getElementById('learn-alias-prompt');
 const composerMapWrapEl = document.getElementById('composer-map-wrap');
 const memoryDateEl = document.getElementById('memory-date');
+const placeFieldEl = document.getElementById('place-field');
+const placeChipsEl = document.getElementById('place-chips');
 const memoryPlaceEl = document.getElementById('memory-place');
 const placeSuggestionsEl = document.getElementById('place-suggestions');
 const composerMapCanvasEl = document.getElementById('composer-map-canvas');
@@ -117,6 +119,7 @@ let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
 let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
+let selectedPlaces = []; // Gmail/Outlook-style place chips
 let draggedMapKey = null;
 let refineFilterMode = 'all'; // 'all' | 'no-aliases' | 'unused'
 let editingAlias = null; // { nodeId, alias }
@@ -1629,6 +1632,45 @@ function todayIsoDate() {
   return `${y}-${m}-${d}`;
 }
 
+function renderPlaceChips() {
+  if (!placeChipsEl) return;
+  placeChipsEl.innerHTML = '';
+  for (const place of selectedPlaces) {
+    const chip = document.createElement('span');
+    chip.className = 'place-chip';
+    const text = document.createElement('span');
+    text.textContent = place;
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'pill-remove';
+    removeBtn.textContent = '×';
+    removeBtn.setAttribute('aria-label', `Remove place ${place}`);
+    removeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectedPlaces = selectedPlaces.filter((p) => p !== place);
+      renderPlaceChips();
+    });
+    chip.append(text, removeBtn);
+    placeChipsEl.appendChild(chip);
+  }
+}
+
+function addPlaceChip(raw) {
+  const parts = String(raw || '')
+    .split(/[,;]+/)
+    .map((s) => s.trim().replace(/^#/, ''))
+    .filter(Boolean);
+  let added = false;
+  for (const p of parts) {
+    if (!selectedPlaces.some((x) => x.toLowerCase() === p.toLowerCase())) {
+      selectedPlaces.push(p);
+      added = true;
+    }
+  }
+  if (added) renderPlaceChips();
+  return added;
+}
+
 function updatePlaceSuggestions() {
   if (!placeSuggestionsEl) return;
   const seen = new Set();
@@ -2210,12 +2252,18 @@ postBtnEl.addEventListener('click', async () => {
     postEdgesById[postId] = savedUserEdges;
   }
 
+  const trailingPlace = memoryPlaceEl.value.trim();
+  if (trailingPlace) {
+    addPlaceChip(trailingPlace);
+  }
+  const placeLabel = selectedPlaces.length > 0 ? selectedPlaces.join(', ') : null;
+
   const post = {
     id: postId,
     text,
     media: Array.from(mediaInputEl.files || []).map((f) => f.name),
     date_label: memoryDateEl.value || todayIsoDate(),
-    place_label: memoryPlaceEl.value.trim() || null,
+    place_label: placeLabel,
     visibility: visibilityEl.checked ? 'public' : 'private',
     linked_nodes: [...attachedNodes],
   };
@@ -2234,6 +2282,8 @@ postBtnEl.addEventListener('click', async () => {
   linkSearchEl.value = '';
   memoryDateEl.value = todayIsoDate();
   memoryPlaceEl.value = '';
+  selectedPlaces = [];
+  renderPlaceChips();
   mediaInputEl.value = '';
   mediaCountEl.textContent = 'No photos selected';
   attachedNodes = [];
@@ -2309,6 +2359,54 @@ document.addEventListener('keydown', (e) => {
   el.value = val.slice(0, cutFrom) + val.slice(end);
   el.setSelectionRange(cutFrom, cutFrom);
   el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+placeFieldEl.addEventListener('click', () => memoryPlaceEl.focus());
+
+memoryPlaceEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
+    const val = memoryPlaceEl.value.trim();
+    if (val) {
+      e.preventDefault();
+      addPlaceChip(val);
+      memoryPlaceEl.value = '';
+    }
+  } else if (e.key === 'Backspace' && !memoryPlaceEl.value && selectedPlaces.length > 0) {
+    selectedPlaces.pop();
+    renderPlaceChips();
+  }
+});
+
+memoryPlaceEl.addEventListener('change', () => {
+  const val = memoryPlaceEl.value.trim();
+  if (val) {
+    addPlaceChip(val);
+    memoryPlaceEl.value = '';
+  }
+});
+
+placeFieldEl.addEventListener('dragover', (e) => {
+  if (draggedMapKey) {
+    e.preventDefault();
+    placeFieldEl.classList.add('is-drop-target');
+  }
+});
+
+placeFieldEl.addEventListener('dragleave', () => {
+  placeFieldEl.classList.remove('is-drop-target');
+});
+
+placeFieldEl.addEventListener('drop', (e) => {
+  e.preventDefault();
+  placeFieldEl.classList.remove('is-drop-target');
+  const sourceKey = draggedMapKey || e.dataTransfer?.getData('text/plain');
+  draggedMapKey = null;
+  if (!sourceKey) return;
+  const node = nodeById(sourceKey);
+  const label = node
+    ? node.title
+    : getDraftMapItems().find((i) => i.key === sourceKey)?.label || sourceKey;
+  addPlaceChip(label);
 });
 
 async function init() {
