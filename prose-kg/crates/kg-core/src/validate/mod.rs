@@ -167,6 +167,7 @@ mod tests {
             from: from.to_string(),
             to: to.to_string(),
             kind,
+            modality: crate::model::Modality::Fact,
             note: None,
             citation: None,
         }
