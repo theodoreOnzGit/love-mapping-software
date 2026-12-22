@@ -50,6 +50,16 @@
           class="tab-btn"
           role="tab"
           aria-selected="false"
+          data-tab="lovemap"
+          id="tab-lovemap"
+        >
+          Love Map
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
           data-tab="profile"
           id="tab-profile"
         >
@@ -165,7 +175,16 @@
         <section class="feed" id="feed" aria-label="Memory feed"></section>
       </div>
 
-      <!-- View 2: Lover Profiles (The Guy & The Girl) -->
+      <!-- View 2: Full Love Map (Pending Design) -->
+      <div id="view-lovemap" class="view" hidden>
+        <section class="card empty-state">
+          <h2>Love Map</h2>
+          <p class="muted" id="lovemap-overview-stats">0 nodes · 0 permanent connections</p>
+          <p class="muted">Full interactive Love Map view — design pending.</p>
+        </section>
+      </div>
+
+      <!-- View 3: Lover Profiles (The Guy & The Girl) -->
       <div id="view-profile" class="view" hidden>
         <section class="card">
           <h2>Lover Profiles</h2>
