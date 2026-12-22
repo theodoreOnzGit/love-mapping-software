@@ -73,7 +73,37 @@
             <span id="media-count" class="muted">No photos selected</span>
           </div>
 
-          <!-- 3. Link to love map (fuzzy search + max 3 deterministic suggestions) -->
+          <!-- 3. Live Mini-Map (center: Time & Place + live draggable graph) -->
+          <div id="composer-map-wrap" class="composer-map-wrap">
+            <div class="composer-map-header">
+              <span class="composer-map-title">Live Map</span>
+              <span class="muted composer-map-hint">
+                Drag node → node to connect · drag #tag → node to merge as alias
+              </span>
+            </div>
+            <div class="map-context-row">
+              <label class="map-context-field">
+                <span class="map-context-label">Time</span>
+                <input type="date" id="memory-date" class="map-context-input" />
+              </label>
+              <label class="map-context-field">
+                <span class="map-context-label">Place</span>
+                <input
+                  type="text"
+                  id="memory-place"
+                  class="map-context-input"
+                  placeholder="Where? (e.g. Kovan)"
+                />
+              </label>
+            </div>
+            <div id="composer-map-canvas" class="composer-map-canvas">
+              <svg id="composer-map-svg" class="composer-map-svg" aria-hidden="true"></svg>
+              <div id="composer-map-nodes" class="composer-map-nodes"></div>
+            </div>
+            <div id="composer-map-edges" class="composer-map-edges"></div>
+          </div>
+
+          <!-- 4. Tagbox (bottom: fuzzy search + max 3 deterministic suggestions) -->
           <div class="link-box">
             <input
               type="search"
@@ -83,21 +113,6 @@
             <div id="suggestions" class="suggestions" aria-label="Link suggestions"></div>
             <div id="attached-links" class="attached-links"></div>
             <div id="learn-alias-prompt" class="learn-prompt" hidden></div>
-          </div>
-
-          <!-- 4. Live Mini-Map (below tagbox, above Save Memory & feed) -->
-          <div id="composer-map-wrap" class="composer-map-wrap" hidden>
-            <div class="composer-map-header">
-              <span class="composer-map-title">Live Map</span>
-              <span class="muted composer-map-hint">
-                Drag node → node to connect · drag #tag → node to merge as alias
-              </span>
-            </div>
-            <div id="composer-map-canvas" class="composer-map-canvas">
-              <svg id="composer-map-svg" class="composer-map-svg" aria-hidden="true"></svg>
-              <div id="composer-map-nodes" class="composer-map-nodes"></div>
-            </div>
-            <div id="composer-map-edges" class="composer-map-edges"></div>
           </div>
 
           <div class="composer-actions">
@@ -164,6 +179,44 @@
           </div>
 
           <pre id="toml-preview" class="toml-preview" hidden></pre>
+        </section>
+
+        <section class="card dictionary-card" aria-label="Backend dictionary">
+          <div class="dictionary-grid">
+            <div class="dictionary-col">
+              <h3>Common Words <span class="muted">common_words.toml</span></h3>
+              <form id="add-common-word-form" class="add-alias-form">
+                <input
+                  type="text"
+                  id="common-word-input"
+                  class="add-alias-input"
+                  placeholder="+ Add common word (e.g. actually)..."
+                />
+                <button type="submit" class="secondary-btn">Add</button>
+              </form>
+              <div id="common-words-list" class="alias-chips"></div>
+            </div>
+
+            <div class="dictionary-col">
+              <h3>Custom Connectors <span class="muted">predicates_en.toml</span></h3>
+              <form id="add-connector-form" class="add-alias-form">
+                <input
+                  type="text"
+                  id="connector-phrase-input"
+                  class="add-alias-input"
+                  placeholder="+ Add connector (e.g. met at)..."
+                />
+                <select id="connector-kind-select" class="connector-select" aria-label="Relation kind">
+                  <option value="relates_to">relates to</option>
+                  <option value="caused_by">caused by</option>
+                  <option value="supported_by">supported by</option>
+                  <option value="solved_by">solved by</option>
+                </select>
+                <button type="submit" class="secondary-btn">Add</button>
+              </form>
+              <div id="custom-connectors-list" class="alias-chips"></div>
+            </div>
+          </div>
         </section>
 
         <section id="refine-node-list" class="refine-list" aria-label="Nodes and aliases"></section>

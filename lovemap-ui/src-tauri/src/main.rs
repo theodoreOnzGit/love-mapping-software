@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use kg_client::capture::{LinkSuggestion, MemoryPost};
 use kg_client::import::{ImportSource, ImportedMemory};
 use kg_client::picture;
-use kg_client::runtime::{ClientHandle, ClientRuntime, ImportSummary};
-use kg_core::model::{Edge, Node, PictureAddress};
+use kg_client::runtime::{ClientHandle, ClientRuntime, CustomConnector, ImportSummary};
+use kg_core::model::{Edge, EdgeKind, Node, PictureAddress};
 use tauri::State;
 
 struct AppState {
@@ -31,6 +31,26 @@ fn add_node(state: State<'_, AppState>, node: Node) -> bool {
 #[tauri::command]
 fn add_edge(state: State<'_, AppState>, edge: Edge) -> bool {
     state.client.add_edge(edge)
+}
+
+#[tauri::command]
+fn list_common_words(state: State<'_, AppState>) -> Vec<String> {
+    state.client.list_common_words()
+}
+
+#[tauri::command]
+fn add_common_word(state: State<'_, AppState>, word: String) -> bool {
+    state.client.add_common_word(word)
+}
+
+#[tauri::command]
+fn list_custom_connectors(state: State<'_, AppState>) -> Vec<CustomConnector> {
+    state.client.list_custom_connectors()
+}
+
+#[tauri::command]
+fn add_custom_connector(state: State<'_, AppState>, phrase: String, kind: EdgeKind) -> bool {
+    state.client.add_custom_connector(phrase, kind)
 }
 
 #[tauri::command]
@@ -127,6 +147,10 @@ fn main() {
             list_nodes,
             add_node,
             add_edge,
+            list_common_words,
+            add_common_word,
+            list_custom_connectors,
+            add_custom_connector,
             add_alias,
             remove_alias,
             rename_alias,

@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use kg_core::matcher::SymbolTable;
-use kg_core::model::{Edge, Node, Pack};
+use kg_core::model::{Edge, EdgeKind, Node, Pack};
 use kg_core::pack::{parse_pack_toml, serialize_pack_toml};
 use kg_core::validate::{ValidationError, validate_pack};
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,13 @@ use crate::import::{self, ImportSource, ImportedMemory};
 pub struct ImportSummary {
     pub nodes_added: usize,
     pub aliases_added: usize,
+}
+
+/// User-curated custom connector / relation cue persisted to `packs/predicates_en.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomConnector {
+    pub phrase: String,
+    pub kind: EdgeKind,
 }
 
 /// Requests sent from the Client Worker thread to the dedicated LSP Backend thread.
@@ -35,6 +42,21 @@ enum BackendRequest {
     },
     AddEdge {
         edge: Edge,
+        reply: Sender<bool>,
+    },
+    ListCommonWords {
+        reply: Sender<Vec<String>>,
+    },
+    AddCommonWord {
+        word: String,
+        reply: Sender<bool>,
+    },
+    ListCustomConnectors {
+        reply: Sender<Vec<CustomConnector>>,
+    },
+    AddCustomConnector {
+        phrase: String,
+        kind: EdgeKind,
         reply: Sender<bool>,
     },
     AddAlias {
@@ -82,6 +104,21 @@ pub enum ClientCommand {
     },
     AddEdge {
         edge: Edge,
+        reply: Sender<bool>,
+    },
+    ListCommonWords {
+        reply: Sender<Vec<String>>,
+    },
+    AddCommonWord {
+        word: String,
+        reply: Sender<bool>,
+    },
+    ListCustomConnectors {
+        reply: Sender<Vec<CustomConnector>>,
+    },
+    AddCustomConnector {
+        phrase: String,
+        kind: EdgeKind,
         reply: Sender<bool>,
     },
     AddAlias {
@@ -168,6 +205,54 @@ impl ClientHandle {
     pub fn add_edge(&self, edge: Edge) -> bool {
         let (reply, rx) = mpsc::channel();
         if self.tx.send(ClientCommand::AddEdge { edge, reply }).is_err() {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn list_common_words(&self) -> Vec<String> {
+        let (reply, rx) = mpsc::channel();
+        if self.tx.send(ClientCommand::ListCommonWords { reply }).is_err() {
+            return Vec::new();
+        }
+        rx.recv().unwrap_or_default()
+    }
+
+    pub fn add_common_word(&self, word: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::AddCommonWord { word, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn list_custom_connectors(&self) -> Vec<CustomConnector> {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::ListCustomConnectors { reply })
+            .is_err()
+        {
+            return Vec::new();
+        }
+        rx.recv().unwrap_or_default()
+    }
+
+    pub fn add_custom_connector(&self, phrase: String, kind: EdgeKind) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::AddCustomConnector {
+                phrase,
+                kind,
+                reply,
+            })
+            .is_err()
+        {
             return false;
         }
         rx.recv().unwrap_or(false)
@@ -401,8 +486,81 @@ fn persist_pack_if_configured(pack: &Pack, pack_path: Option<&Path>) {
     }
 }
 
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct CommonWordsFile {
+    #[serde(default)]
+    words: Vec<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct PredicatesFile {
+    #[serde(default)]
+    predicates: Vec<CustomConnector>,
+}
+
+fn sibling_pack_file(pack_path: Option<&Path>, filename: &str) -> Option<PathBuf> {
+    let parent = pack_path?.parent()?;
+    Some(parent.join(filename))
+}
+
+fn load_common_words(pack_path: Option<&Path>) -> Vec<String> {
+    let Some(path) = sibling_pack_file(pack_path, "common_words.toml") else {
+        return Vec::new();
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    toml::from_str::<CommonWordsFile>(&raw)
+        .map(|f| f.words)
+        .unwrap_or_default()
+}
+
+fn persist_common_words(words: &[String], pack_path: Option<&Path>) {
+    let Some(path) = sibling_pack_file(pack_path, "common_words.toml") else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let doc = CommonWordsFile {
+        words: words.to_vec(),
+    };
+    if let Ok(rendered) = toml::to_string_pretty(&doc) {
+        let _ = fs::write(path, rendered);
+    }
+}
+
+fn load_custom_connectors(pack_path: Option<&Path>) -> Vec<CustomConnector> {
+    let Some(path) = sibling_pack_file(pack_path, "predicates_en.toml") else {
+        return Vec::new();
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    toml::from_str::<PredicatesFile>(&raw)
+        .map(|f| f.predicates)
+        .unwrap_or_default()
+}
+
+fn persist_custom_connectors(predicates: &[CustomConnector], pack_path: Option<&Path>) {
+    let Some(path) = sibling_pack_file(pack_path, "predicates_en.toml") else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let doc = PredicatesFile {
+        predicates: predicates.to_vec(),
+    };
+    if let Ok(rendered) = toml::to_string_pretty(&doc) {
+        let _ = fs::write(path, rendered);
+    }
+}
+
 fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<BackendRequest>) {
     let mut symbols = SymbolTable::build(&pack);
+    let mut common_words = load_common_words(pack_path.as_deref());
+    let mut custom_connectors = load_custom_connectors(pack_path.as_deref());
     while let Ok(req) = rx.recv() {
         match req {
             BackendRequest::SuggestLinks {
@@ -448,6 +606,48 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 } else {
                     pack.edges.push(edge);
                     persist_pack_if_configured(&pack, pack_path.as_deref());
+                    true
+                };
+                let _ = reply.send(added);
+            }
+            BackendRequest::ListCommonWords { reply } => {
+                let _ = reply.send(common_words.clone());
+            }
+            BackendRequest::AddCommonWord { word, reply } => {
+                let normalized = word.trim().to_lowercase();
+                let added = if normalized.is_empty()
+                    || common_words.iter().any(|w| w.eq_ignore_ascii_case(&normalized))
+                {
+                    false
+                } else {
+                    common_words.push(normalized);
+                    common_words.sort();
+                    persist_common_words(&common_words, pack_path.as_deref());
+                    true
+                };
+                let _ = reply.send(added);
+            }
+            BackendRequest::ListCustomConnectors { reply } => {
+                let _ = reply.send(custom_connectors.clone());
+            }
+            BackendRequest::AddCustomConnector {
+                phrase,
+                kind,
+                reply,
+            } => {
+                let normalized = phrase.trim().to_lowercase();
+                let added = if normalized.is_empty()
+                    || custom_connectors
+                        .iter()
+                        .any(|c| c.phrase.eq_ignore_ascii_case(&normalized))
+                {
+                    false
+                } else {
+                    custom_connectors.push(CustomConnector {
+                        phrase: normalized,
+                        kind,
+                    });
+                    persist_custom_connectors(&custom_connectors, pack_path.as_deref());
                     true
                 };
                 let _ = reply.send(added);
@@ -538,6 +738,26 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             }
             ClientCommand::AddEdge { edge, reply } => {
                 let _ = backend.send(BackendRequest::AddEdge { edge, reply });
+            }
+            ClientCommand::ListCommonWords { reply } => {
+                let _ = backend.send(BackendRequest::ListCommonWords { reply });
+            }
+            ClientCommand::AddCommonWord { word, reply } => {
+                let _ = backend.send(BackendRequest::AddCommonWord { word, reply });
+            }
+            ClientCommand::ListCustomConnectors { reply } => {
+                let _ = backend.send(BackendRequest::ListCustomConnectors { reply });
+            }
+            ClientCommand::AddCustomConnector {
+                phrase,
+                kind,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::AddCustomConnector {
+                    phrase,
+                    kind,
+                    reply,
+                });
             }
             ClientCommand::AddAlias {
                 node_id,
