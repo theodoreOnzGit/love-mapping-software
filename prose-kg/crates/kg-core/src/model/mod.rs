@@ -198,11 +198,31 @@ pub struct Citation {
     pub quote: Option<String>,
 }
 
+/// Epistemic / intent modifier for an edge (e.g. "would like to watch" -> Want).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Modality {
+    #[default]
+    Fact,
+    Want,
+    Negated,
+    Past,
+    Maybe,
+}
+
+impl Modality {
+    pub const fn is_fact(&self) -> bool {
+        matches!(self, Self::Fact)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Edge {
     pub from: String,
     pub to: String,
     pub kind: EdgeKind,
+    #[serde(default, skip_serializing_if = "Modality::is_fact")]
+    pub modality: Modality,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

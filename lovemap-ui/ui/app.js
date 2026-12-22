@@ -113,6 +113,7 @@ const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
 const EDGE_KINDS = ['relates_to', 'alias_of', 'caused_by', 'supported_by', 'solved_by'];
+const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe'];
 const BUILTIN_CONNECTOR_CUES = [
   'relates to',
   'caused by',
@@ -2119,28 +2120,51 @@ function edgePairKey(a, b) {
   return [a, b].sort().join('::');
 }
 
+function inferModalityFromBridge(bridgeText) {
+  const lower = String(bridgeText || '').toLowerCase();
+  if (/\b(would like to|want to|wants to|wish to|hope to|plan to|planning to|love to)\b/.test(lower)) {
+    return 'want';
+  }
+  if (/\b(don't|doesn't|didn't|never|not|hate to|dislike)\b/.test(lower)) {
+    return 'negated';
+  }
+  if (/\b(used to|formerly|previously)\b/.test(lower)) {
+    return 'past';
+  }
+  if (/\b(might|maybe|probably|possibly)\b/.test(lower)) {
+    return 'maybe';
+  }
+  return 'fact';
+}
+
+function modalityLabel(m) {
+  if (m === 'negated') return 'not';
+  return m || 'fact';
+}
+
 function inferEdgeFromBridge(bridgeText) {
   const lower = bridgeText.toLowerCase();
+  const modality = inferModalityFromBridge(lower);
   // 1. Check user's custom connectors first (longest phrase first)
   const sortedCustom = [...customConnectorsCache].sort(
     (a, b) => b.phrase.length - a.phrase.length
   );
   for (const c of sortedCustom) {
     if (c.phrase && matchesWholePhrase(lower, c.phrase)) {
-      return { kind: c.kind || 'relates_to', note: c.phrase };
+      return { kind: c.kind || 'relates_to', modality, note: c.phrase };
     }
   }
   // 2. Built-in directional/semantic cues
   if (/\b(because|due to|caused|from)\b/.test(lower)) {
-    return { kind: 'caused_by', note: null };
+    return { kind: 'caused_by', modality, note: null };
   }
   if (/\b(helped|supported|encouraged|blessed)\b/.test(lower)) {
-    return { kind: 'supported_by', note: null };
+    return { kind: 'supported_by', modality, note: null };
   }
   if (/\b(solved|fixed|resolved|healed)\b/.test(lower)) {
-    return { kind: 'solved_by', note: null };
+    return { kind: 'solved_by', modality, note: null };
   }
-  return { kind: 'relates_to', note: null };
+  return { kind: 'relates_to', modality, note: null };
 }
 
 function splitSentences(text) {
@@ -2220,6 +2244,7 @@ function computeProgressiveDraftMap(items) {
         from,
         to,
         kind: inferred.kind,
+        modality: inferred.modality,
         note: inferred.note,
         sentenceIdx: sIdx,
         pairKey,
@@ -2644,10 +2669,32 @@ function renderComposerMap() {
       renderComposerMap();
     });
 
+    const currentModality = edge.modality || 'fact';
+    const modBtn = document.createElement('button');
+    modBtn.type = 'button';
+    modBtn.className = `map-edge-modality is-${currentModality}`;
+    modBtn.title = 'Click to cycle modality (fact / want / not / past / maybe)';
+    modBtn.textContent = modalityLabel(currentModality);
+    modBtn.addEventListener('click', () => {
+      const nextMod = MODALITIES[(MODALITIES.indexOf(currentModality) + 1) % MODALITIES.length];
+      if (edge.confirmed) {
+        pendingEdges[edge.confirmedIdx].modality = nextMod;
+      } else {
+        pendingEdges.push({
+          from: edge.from,
+          to: edge.to,
+          kind: edge.kind,
+          modality: nextMod,
+          note: edge.note || null,
+        });
+      }
+      renderComposerMap();
+    });
+
     const toSpan = document.createElement('span');
     toSpan.textContent = labelByKey.get(edge.to) || edge.to;
 
-    pill.append(fromSpan, select, toSpan);
+    pill.append(fromSpan, modBtn, select, toSpan);
 
     if (!edge.confirmed) {
       const confirmBtn = document.createElement('button');
@@ -3157,6 +3204,7 @@ postBtnEl.addEventListener('click', async () => {
       from: edge.from,
       to: edge.to,
       kind: edge.kind,
+      modality: edge.modality || 'fact',
       note: edge.note || null,
       citations: [],
     };
