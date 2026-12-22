@@ -131,6 +131,7 @@ let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let selectedPlaces = []; // Gmail/Outlook-style place chips
 let draggedMapKey = null;
 let refineFilterMode = 'all'; // 'all' | 'no-aliases' | 'unused'
+let editingNodeId = null;
 let editingAlias = null; // { nodeId, alias }
 let pendingLearn = null; // { nodeId, nodeTitle, alias }
 let toastTimer = null;
@@ -550,6 +551,130 @@ function renderStandardEdgesList() {
   }
 }
 
+async function apiUpdateNode(nodeId, title, summary) {
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('update_node', { nodeId, title, summary });
+  } else {
+    const node = nodesCache.find((n) => n.id === nodeId);
+    if (node && title.trim()) {
+      node.title = title.trim();
+      node.summary = summary.trim();
+      saveLocalNodes(nodesCache);
+      ok = true;
+    }
+  }
+  if (ok) {
+    await apiListNodes();
+    await syncAllViews();
+  }
+  return ok;
+}
+
+async function apiRemoveNode(nodeId) {
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('remove_node', { nodeId });
+  } else {
+    const before = nodesCache.length;
+    nodesCache = nodesCache.filter((n) => n.id !== nodeId);
+    ok = nodesCache.length !== before;
+    if (ok) saveLocalNodes(nodesCache);
+  }
+  if (ok) {
+    attachedNodes = attachedNodes.filter((id) => id !== nodeId);
+    await apiListNodes();
+    await syncAllViews();
+  }
+  return ok;
+}
+
+async function apiRenameCommonWord(oldWord, newWord) {
+  const next = newWord.trim().toLowerCase();
+  if (!next) return false;
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('rename_common_word', { oldWord, newWord: next });
+  } else {
+    const idx = commonWordsCache.indexOf(oldWord);
+    if (idx !== -1 && !commonWordsCache.includes(next)) {
+      commonWordsCache[idx] = next;
+      commonWordsCache.sort();
+      try { localStorage.setItem(STORAGE_COMMON_WORDS_KEY, JSON.stringify(commonWordsCache)); } catch {}
+      ok = true;
+    }
+  }
+  if (ok) {
+    await apiListCommonWords();
+    renderDictionaryLists();
+  }
+  return ok;
+}
+
+async function apiRemoveCommonWord(word) {
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('remove_common_word', { word });
+  } else {
+    const before = commonWordsCache.length;
+    commonWordsCache = commonWordsCache.filter((w) => w !== word);
+    ok = commonWordsCache.length !== before;
+    if (ok) {
+      try { localStorage.setItem(STORAGE_COMMON_WORDS_KEY, JSON.stringify(commonWordsCache)); } catch {}
+    }
+  }
+  if (ok) {
+    await apiListCommonWords();
+    renderDictionaryLists();
+  }
+  return ok;
+}
+
+async function apiUpdateCustomConnector(oldPhrase, newPhrase, kind) {
+  const next = newPhrase.trim().toLowerCase();
+  if (!next) return false;
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('update_custom_connector', { oldPhrase, newPhrase: next, kind });
+  } else {
+    const target = customConnectorsCache.find((c) => c.phrase === oldPhrase);
+    if (target) {
+      target.phrase = next;
+      target.kind = kind;
+      try { localStorage.setItem(STORAGE_CONNECTORS_KEY, JSON.stringify(customConnectorsCache)); } catch {}
+      ok = true;
+    }
+  }
+  if (ok) {
+    await apiListCustomConnectors();
+    renderDictionaryLists();
+    renderPostHighlights();
+    renderComposerMap();
+  }
+  return ok;
+}
+
+async function apiRemoveCustomConnector(phrase) {
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('remove_custom_connector', { phrase });
+  } else {
+    const before = customConnectorsCache.length;
+    customConnectorsCache = customConnectorsCache.filter((c) => c.phrase !== phrase);
+    ok = customConnectorsCache.length !== before;
+    if (ok) {
+      try { localStorage.setItem(STORAGE_CONNECTORS_KEY, JSON.stringify(customConnectorsCache)); } catch {}
+    }
+  }
+  if (ok) {
+    await apiListCustomConnectors();
+    renderDictionaryLists();
+    renderPostHighlights();
+    renderComposerMap();
+  }
+  return ok;
+}
+
 function renderDictionaryLists() {
   if (!commonWordsListEl || !customConnectorsListEl) return;
 
@@ -563,7 +688,47 @@ function renderDictionaryLists() {
     for (const w of commonWordsCache) {
       const chip = document.createElement('span');
       chip.className = 'alias-chip';
-      chip.textContent = w;
+
+      const labelBtn = document.createElement('button');
+      labelBtn.type = 'button';
+      labelBtn.className = 'alias-label-btn';
+      labelBtn.title = 'Click to edit common word';
+      labelBtn.textContent = w;
+      labelBtn.addEventListener('click', () => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'alias-edit-input';
+        input.value = w;
+        const commit = async () => {
+          const next = input.value.trim().toLowerCase();
+          if (next && next !== w) {
+            await apiRenameCommonWord(w, next);
+            showToast(`Updated common word "${w}" → "${next}"`);
+          } else {
+            renderDictionaryLists();
+          }
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commit(); }
+          else if (e.key === 'Escape') renderDictionaryLists();
+        });
+        input.addEventListener('blur', commit);
+        chip.replaceWith(input);
+        input.focus();
+        input.select();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'alias-remove-btn';
+      delBtn.textContent = '×';
+      delBtn.title = `Delete "${w}"`;
+      delBtn.addEventListener('click', async () => {
+        await apiRemoveCommonWord(w);
+        showToast(`Deleted "${w}" from common_words.toml`);
+      });
+
+      chip.append(labelBtn, delBtn);
       commonWordsListEl.appendChild(chip);
     }
   }
@@ -578,7 +743,47 @@ function renderDictionaryLists() {
     for (const c of customConnectorsCache) {
       const chip = document.createElement('span');
       chip.className = 'alias-chip';
-      chip.textContent = `${c.phrase} (${String(c.kind).replace(/_/g, ' ')})`;
+
+      const labelBtn = document.createElement('button');
+      labelBtn.type = 'button';
+      labelBtn.className = 'alias-label-btn';
+      labelBtn.title = 'Click to edit connector phrase';
+      labelBtn.textContent = `${c.phrase} (${String(c.kind).replace(/_/g, ' ')})`;
+      labelBtn.addEventListener('click', () => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'alias-edit-input';
+        input.value = c.phrase;
+        const commit = async () => {
+          const next = input.value.trim().toLowerCase();
+          if (next && next !== c.phrase) {
+            await apiUpdateCustomConnector(c.phrase, next, c.kind);
+            showToast(`Updated connector "${c.phrase}" → "${next}"`);
+          } else {
+            renderDictionaryLists();
+          }
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commit(); }
+          else if (e.key === 'Escape') renderDictionaryLists();
+        });
+        input.addEventListener('blur', commit);
+        chip.replaceWith(input);
+        input.focus();
+        input.select();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'alias-remove-btn';
+      delBtn.textContent = '×';
+      delBtn.title = `Delete "${c.phrase}"`;
+      delBtn.addEventListener('click', async () => {
+        await apiRemoveCustomConnector(c.phrase);
+        showToast(`Deleted "${c.phrase}" from predicates_en.toml`);
+      });
+
+      chip.append(labelBtn, delBtn);
       customConnectorsListEl.appendChild(chip);
     }
   }
@@ -1248,11 +1453,75 @@ function renderRefineList() {
     const idBadge = document.createElement('span');
     idBadge.className = 'node-id';
     idBadge.textContent = node.id;
-    header.append(title, idBadge);
 
-    const summary = document.createElement('p');
-    summary.className = 'node-summary';
-    summary.textContent = node.summary || 'No summary yet.';
+    const nodeActions = document.createElement('div');
+    nodeActions.className = 'post-actions';
+    nodeActions.style.marginLeft = 'auto';
+
+    const editNodeBtn = document.createElement('button');
+    editNodeBtn.type = 'button';
+    editNodeBtn.className = 'secondary-btn small-btn';
+    editNodeBtn.textContent = 'Edit';
+    editNodeBtn.addEventListener('click', () => {
+      editingNodeId = editingNodeId === node.id ? null : node.id;
+      renderRefineList();
+    });
+
+    const delNodeBtn = document.createElement('button');
+    delNodeBtn.type = 'button';
+    delNodeBtn.className = 'secondary-btn small-btn danger-btn';
+    delNodeBtn.textContent = 'Delete';
+    delNodeBtn.addEventListener('click', async () => {
+      const ok = await apiRemoveNode(node.id);
+      if (ok) showToast(`Deleted node "${node.title}"`);
+    });
+
+    nodeActions.append(editNodeBtn, delNodeBtn);
+    header.append(title, idBadge, nodeActions);
+
+    let summaryEl;
+    if (editingNodeId === node.id) {
+      const editForm = document.createElement('form');
+      editForm.className = 'post-edit-box';
+      const titleInput = document.createElement('input');
+      titleInput.type = 'text';
+      titleInput.value = node.title;
+      titleInput.placeholder = 'Node title';
+      const sumInput = document.createElement('input');
+      sumInput.type = 'text';
+      sumInput.value = node.summary || '';
+      sumInput.placeholder = 'Node summary';
+      const row = document.createElement('div');
+      row.className = 'post-actions';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'submit';
+      saveBtn.className = 'primary-btn small-btn';
+      saveBtn.textContent = 'Save';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'secondary-btn small-btn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => {
+        editingNodeId = null;
+        renderRefineList();
+      });
+      editForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const ok = await apiUpdateNode(node.id, titleInput.value, sumInput.value);
+        if (ok) {
+          editingNodeId = null;
+          showToast(`Updated node "${titleInput.value.trim()}"`);
+        }
+      });
+      row.append(saveBtn, cancelBtn);
+      editForm.append(titleInput, sumInput, row);
+      summaryEl = editForm;
+    } else {
+      const summary = document.createElement('p');
+      summary.className = 'node-summary';
+      summary.textContent = node.summary || 'No summary yet.';
+      summaryEl = summary;
+    }
 
     const chips = document.createElement('div');
     chips.className = 'alias-chips';
@@ -1445,7 +1714,7 @@ function renderRefineList() {
     });
 
     addForm.append(addInput, addBtn);
-    card.append(header, summary, chips, addForm, feedback);
+    card.append(header, summaryEl, chips, addForm, feedback);
     refineNodeListEl.appendChild(card);
   }
 }

@@ -40,6 +40,16 @@ enum BackendRequest {
         node: Node,
         reply: Sender<bool>,
     },
+    UpdateNode {
+        node_id: String,
+        title: String,
+        summary: String,
+        reply: Sender<bool>,
+    },
+    RemoveNode {
+        node_id: String,
+        reply: Sender<bool>,
+    },
     AddEdge {
         edge: Edge,
         reply: Sender<bool>,
@@ -71,12 +81,31 @@ enum BackendRequest {
         word: String,
         reply: Sender<bool>,
     },
+    RenameCommonWord {
+        old_word: String,
+        new_word: String,
+        reply: Sender<bool>,
+    },
+    RemoveCommonWord {
+        word: String,
+        reply: Sender<bool>,
+    },
     ListCustomConnectors {
         reply: Sender<Vec<CustomConnector>>,
     },
     AddCustomConnector {
         phrase: String,
         kind: EdgeKind,
+        reply: Sender<bool>,
+    },
+    UpdateCustomConnector {
+        old_phrase: String,
+        new_phrase: String,
+        kind: EdgeKind,
+        reply: Sender<bool>,
+    },
+    RemoveCustomConnector {
+        phrase: String,
         reply: Sender<bool>,
     },
     AddAlias {
@@ -122,6 +151,16 @@ pub enum ClientCommand {
         node: Node,
         reply: Sender<bool>,
     },
+    UpdateNode {
+        node_id: String,
+        title: String,
+        summary: String,
+        reply: Sender<bool>,
+    },
+    RemoveNode {
+        node_id: String,
+        reply: Sender<bool>,
+    },
     AddEdge {
         edge: Edge,
         reply: Sender<bool>,
@@ -153,12 +192,31 @@ pub enum ClientCommand {
         word: String,
         reply: Sender<bool>,
     },
+    RenameCommonWord {
+        old_word: String,
+        new_word: String,
+        reply: Sender<bool>,
+    },
+    RemoveCommonWord {
+        word: String,
+        reply: Sender<bool>,
+    },
     ListCustomConnectors {
         reply: Sender<Vec<CustomConnector>>,
     },
     AddCustomConnector {
         phrase: String,
         kind: EdgeKind,
+        reply: Sender<bool>,
+    },
+    UpdateCustomConnector {
+        old_phrase: String,
+        new_phrase: String,
+        kind: EdgeKind,
+        reply: Sender<bool>,
+    },
+    RemoveCustomConnector {
+        phrase: String,
         reply: Sender<bool>,
     },
     AddAlias {
@@ -247,6 +305,35 @@ impl ClientHandle {
     pub fn add_node(&self, node: Node) -> bool {
         let (reply, rx) = mpsc::channel();
         if self.tx.send(ClientCommand::AddNode { node, reply }).is_err() {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn update_node(&self, node_id: String, title: String, summary: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::UpdateNode {
+                node_id,
+                title,
+                summary,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn remove_node(&self, node_id: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveNode { node_id, reply })
+            .is_err()
+        {
             return false;
         }
         rx.recv().unwrap_or(false)
@@ -344,6 +431,34 @@ impl ClientHandle {
         rx.recv().unwrap_or(false)
     }
 
+    pub fn rename_common_word(&self, old_word: String, new_word: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RenameCommonWord {
+                old_word,
+                new_word,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn remove_common_word(&self, word: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveCommonWord { word, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
     pub fn list_custom_connectors(&self) -> Vec<CustomConnector> {
         let (reply, rx) = mpsc::channel();
         if self
@@ -365,6 +480,40 @@ impl ClientHandle {
                 kind,
                 reply,
             })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn update_custom_connector(
+        &self,
+        old_phrase: String,
+        new_phrase: String,
+        kind: EdgeKind,
+    ) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::UpdateCustomConnector {
+                old_phrase,
+                new_phrase,
+                kind,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn remove_custom_connector(&self, phrase: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveCustomConnector { phrase, reply })
             .is_err()
         {
             return false;
@@ -737,6 +886,43 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 };
                 let _ = reply.send(added);
             }
+            BackendRequest::UpdateNode {
+                node_id,
+                title,
+                summary,
+                reply,
+            } => {
+                let t = title.trim();
+                let updated = if t.is_empty() {
+                    false
+                } else if let Some(node) = pack
+                    .nodes
+                    .iter_mut()
+                    .find(|n| n.id.eq_ignore_ascii_case(&node_id))
+                {
+                    node.title = t.to_string();
+                    node.summary = summary.trim().to_string();
+                    symbols = SymbolTable::build(&pack);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(updated);
+            }
+            BackendRequest::RemoveNode { node_id, reply } => {
+                let before = pack.nodes.len();
+                pack.nodes.retain(|n| !n.id.eq_ignore_ascii_case(&node_id));
+                pack.edges.retain(|e| {
+                    !e.from.eq_ignore_ascii_case(&node_id) && !e.to.eq_ignore_ascii_case(&node_id)
+                });
+                let removed = pack.nodes.len() != before;
+                if removed {
+                    symbols = SymbolTable::build(&pack);
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
+                }
+                let _ = reply.send(removed);
+            }
             BackendRequest::AddEdge { edge, reply } => {
                 let duplicate = pack.edges.iter().any(|e| {
                     e.from.eq_ignore_ascii_case(&edge.from)
@@ -862,6 +1048,38 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 };
                 let _ = reply.send(added);
             }
+            BackendRequest::RenameCommonWord {
+                old_word,
+                new_word,
+                reply,
+            } => {
+                let next = new_word.trim().to_lowercase();
+                let updated = if next.is_empty()
+                    || common_words.iter().any(|w| w.eq_ignore_ascii_case(&next))
+                {
+                    false
+                } else if let Some(slot) = common_words
+                    .iter_mut()
+                    .find(|w| w.eq_ignore_ascii_case(old_word.trim()))
+                {
+                    *slot = next;
+                    common_words.sort();
+                    persist_common_words(&common_words, pack_path.as_deref());
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(updated);
+            }
+            BackendRequest::RemoveCommonWord { word, reply } => {
+                let before = common_words.len();
+                common_words.retain(|w| !w.eq_ignore_ascii_case(word.trim()));
+                let removed = common_words.len() != before;
+                if removed {
+                    persist_common_words(&common_words, pack_path.as_deref());
+                }
+                let _ = reply.send(removed);
+            }
             BackendRequest::ListCustomConnectors { reply } => {
                 let _ = reply.send(custom_connectors.clone());
             }
@@ -886,6 +1104,37 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                     true
                 };
                 let _ = reply.send(added);
+            }
+            BackendRequest::UpdateCustomConnector {
+                old_phrase,
+                new_phrase,
+                kind,
+                reply,
+            } => {
+                let next = new_phrase.trim().to_lowercase();
+                let updated = if next.is_empty() {
+                    false
+                } else if let Some(slot) = custom_connectors
+                    .iter_mut()
+                    .find(|c| c.phrase.eq_ignore_ascii_case(old_phrase.trim()))
+                {
+                    slot.phrase = next;
+                    slot.kind = kind;
+                    persist_custom_connectors(&custom_connectors, pack_path.as_deref());
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(updated);
+            }
+            BackendRequest::RemoveCustomConnector { phrase, reply } => {
+                let before = custom_connectors.len();
+                custom_connectors.retain(|c| !c.phrase.eq_ignore_ascii_case(phrase.trim()));
+                let removed = custom_connectors.len() != before;
+                if removed {
+                    persist_custom_connectors(&custom_connectors, pack_path.as_deref());
+                }
+                let _ = reply.send(removed);
             }
             BackendRequest::AddAlias {
                 node_id,
@@ -971,6 +1220,22 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             ClientCommand::AddNode { node, reply } => {
                 let _ = backend.send(BackendRequest::AddNode { node, reply });
             }
+            ClientCommand::UpdateNode {
+                node_id,
+                title,
+                summary,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::UpdateNode {
+                    node_id,
+                    title,
+                    summary,
+                    reply,
+                });
+            }
+            ClientCommand::RemoveNode { node_id, reply } => {
+                let _ = backend.send(BackendRequest::RemoveNode { node_id, reply });
+            }
             ClientCommand::AddEdge { edge, reply } => {
                 let _ = backend.send(BackendRequest::AddEdge { edge, reply });
             }
@@ -1003,6 +1268,20 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             ClientCommand::AddCommonWord { word, reply } => {
                 let _ = backend.send(BackendRequest::AddCommonWord { word, reply });
             }
+            ClientCommand::RenameCommonWord {
+                old_word,
+                new_word,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::RenameCommonWord {
+                    old_word,
+                    new_word,
+                    reply,
+                });
+            }
+            ClientCommand::RemoveCommonWord { word, reply } => {
+                let _ = backend.send(BackendRequest::RemoveCommonWord { word, reply });
+            }
             ClientCommand::ListCustomConnectors { reply } => {
                 let _ = backend.send(BackendRequest::ListCustomConnectors { reply });
             }
@@ -1016,6 +1295,22 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
                     kind,
                     reply,
                 });
+            }
+            ClientCommand::UpdateCustomConnector {
+                old_phrase,
+                new_phrase,
+                kind,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::UpdateCustomConnector {
+                    old_phrase,
+                    new_phrase,
+                    kind,
+                    reply,
+                });
+            }
+            ClientCommand::RemoveCustomConnector { phrase, reply } => {
+                let _ = backend.send(BackendRequest::RemoveCustomConnector { phrase, reply });
             }
             ClientCommand::AddAlias {
                 node_id,
