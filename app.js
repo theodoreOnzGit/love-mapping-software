@@ -91,6 +91,7 @@ const connectorPhraseInputEl = document.getElementById('connector-phrase-input')
 const connectorKindSelectEl = document.getElementById('connector-kind-select');
 const customConnectorsListEl = document.getElementById('custom-connectors-list');
 const standardEdgesListEl = document.getElementById('standard-edges-list');
+const glossaryAliasSuggestionsEl = document.getElementById('glossary-alias-suggestions');
 const copyTomlBtn = document.getElementById('copy-toml-btn');
 const exportTomlBtn = document.getElementById('export-toml-btn');
 const importTomlInput = document.getElementById('import-toml-input');
@@ -1474,6 +1475,20 @@ function renderRefineList() {
   });
 
   const aliasCount = visibleNodesPool.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
+  if (glossaryAliasSuggestionsEl) {
+    const seenTerms = new Set();
+    glossaryAliasSuggestionsEl.innerHTML = '';
+    for (const n of nodesCache) {
+      for (const term of [n.title, ...(n.aliases || [])]) {
+        const trimmed = String(term || '').trim();
+        if (!trimmed || seenTerms.has(trimmed.toLowerCase())) continue;
+        seenTerms.add(trimmed.toLowerCase());
+        const opt = document.createElement('option');
+        opt.value = trimmed;
+        glossaryAliasSuggestionsEl.appendChild(opt);
+      }
+    }
+  }
   aliasCountBadge.textContent = String(aliasCount);
   if (glossaryCountNodesEl) {
     glossaryCountNodesEl.textContent = String(visibleNodesPool.length);
@@ -1749,6 +1764,7 @@ function renderRefineList() {
     addInput.type = 'text';
     addInput.className = 'add-alias-input';
     addInput.placeholder = `This is the same as… (for ${node.title})`;
+    addInput.setAttribute('list', 'glossary-alias-suggestions');
     addInput.setAttribute('aria-label', `Add alias for ${node.title}`);
     const addBtn = document.createElement('button');
     addBtn.type = 'submit';
