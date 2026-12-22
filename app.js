@@ -86,7 +86,7 @@ const toastEl = document.getElementById('toast');
 const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
-const EDGE_KINDS = ['relates_to', 'caused_by', 'supported_by', 'solved_by'];
+const EDGE_KINDS = ['relates_to', 'alias_of', 'caused_by', 'supported_by', 'solved_by'];
 const BUILTIN_CONNECTOR_CUES = [
   'relates to',
   'caused by',
@@ -2264,6 +2264,17 @@ postBtnEl.addEventListener('click', async () => {
 
   const savedUserEdges = [];
   for (const edge of edgesToSave) {
+    if (edge.kind === 'alias_of') {
+      const fromItem = draftItems.find((i) => i.key === edge.from);
+      const aliasPhrase = fromItem
+        ? fromItem.isHashtag && fromItem.rawTag
+          ? fromItem.rawTag
+          : fromItem.label
+        : edge.from;
+      const ok = await apiAddAlias(edge.to, aliasPhrase);
+      if (ok) mergedAliases += 1;
+      continue;
+    }
     const edgeObj = {
       from: edge.from,
       to: edge.to,
