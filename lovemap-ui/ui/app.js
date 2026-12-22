@@ -1328,7 +1328,7 @@ function renderFeed(posts) {
       const permBtn = document.createElement('button');
       permBtn.type = 'button';
       permBtn.className = 'secondary-btn small-btn';
-      permBtn.textContent = 'Save connections permanent';
+      permBtn.textContent = 'Save connections permanently';
       permBtn.addEventListener('click', async () => {
         if (invoke) {
           const count = await invoke('promote_edges_to_standard', { edges: userEdges });
