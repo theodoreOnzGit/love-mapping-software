@@ -97,6 +97,8 @@ const connectorKindSelectEl = document.getElementById('connector-kind-select');
 const customConnectorsListEl = document.getElementById('custom-connectors-list');
 const standardEdgesListEl = document.getElementById('standard-edges-list');
 const glossaryAliasSuggestionsEl = document.getElementById('glossary-alias-suggestions');
+const glossaryAllWordsSuggestionsEl = document.getElementById('glossary-all-words-suggestions');
+const connectorSuggestionsEl = document.getElementById('connector-suggestions');
 const copyTomlBtn = document.getElementById('copy-toml-btn');
 const exportTomlBtn = document.getElementById('export-toml-btn');
 const importTomlInput = document.getElementById('import-toml-input');
@@ -144,6 +146,7 @@ let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
 let postEdgesById = {}; // { [postId]: Edge[] }
+let postLocalAliasesById = {}; // { [postId]: [{ tag, targetNodeId }] }
 let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
 let dismissedProposedEdges = new Set(); // "from->to"
@@ -755,7 +758,46 @@ async function apiRemoveCustomConnector(phrase) {
   return ok;
 }
 
+function updateDictionaryAutocomplete() {
+  if (glossaryAllWordsSuggestionsEl) {
+    const seen = new Set();
+    glossaryAllWordsSuggestionsEl.innerHTML = '';
+    const addWord = (w) => {
+      const t = String(w || '').trim().toLowerCase();
+      if (!t || seen.has(t)) return;
+      seen.add(t);
+      const opt = document.createElement('option');
+      opt.value = t;
+      glossaryAllWordsSuggestionsEl.appendChild(opt);
+    };
+    for (const w of commonWordsCache) addWord(w);
+    for (const n of nodesCache) {
+      addWord(n.title);
+      for (const a of n.aliases || []) addWord(a);
+    }
+    for (const p of postsCache) {
+      for (const word of String(p.text || '').split(/[^a-zA-Z0-9_-]+/)) {
+        if (word.length >= 2) addWord(word);
+      }
+    }
+  }
+
+  if (connectorSuggestionsEl) {
+    const seen = new Set();
+    connectorSuggestionsEl.innerHTML = '';
+    for (const phrase of [...customConnectorsCache.map((c) => c.phrase), ...BUILTIN_CONNECTOR_CUES]) {
+      const t = String(phrase || '').trim().toLowerCase();
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      const opt = document.createElement('option');
+      opt.value = t;
+      connectorSuggestionsEl.appendChild(opt);
+    }
+  }
+}
+
 function renderDictionaryLists() {
+  updateDictionaryAutocomplete();
   if (!commonWordsListEl || !customConnectorsListEl) return;
   const q = refineFilterEl.value.trim();
 
@@ -1095,9 +1137,9 @@ function suggestLocally(postText, query) {
   }
 
   for (const node of available) {
-    const titleHit = node.title.toLowerCase().includes(q);
-    const aliasHit = node.aliases.some((a) => a.toLowerCase().includes(q));
-    const summaryHit = node.summary.toLowerCase().includes(q);
+    const titleHit = fuzzyMatches(node.title, q);
+    const aliasHit = node.aliases.some((a) => fuzzyMatches(a, q));
+    const summaryHit = fuzzyMatches(node.summary || '', q);
     if (titleHit || aliasHit || summaryHit) {
       hits.push({
         node_id: node.id,
@@ -1398,7 +1440,7 @@ function renderFeed(posts) {
         note: e.note || null,
       }));
       dismissedProposedEdges = new Set();
-      pendingAliasMerges = [];
+      pendingAliasMerges = (postLocalAliasesById[post.id] || []).map((m) => ({ ...m }));
       renderFeed(postsCache);
       renderAttached();
       renderPostHighlights();
@@ -2509,12 +2551,26 @@ function renderComposerMap() {
     sub.textContent = item.isHashtag ? 'new node' : item.source;
     el.appendChild(sub);
 
-    // Show any #hashtags merged into this node as pending aliases
+    // Show any #hashtags merged into this node as pending aliases (local vs global)
     const merges = pendingAliasMerges.filter((m) => m.targetNodeId === item.key);
     for (const merge of merges) {
       const badge = document.createElement('span');
       badge.className = 'map-node-merged';
-      badge.textContent = `+ alias "${merge.tag}"`;
+
+      const scopeBtn = document.createElement('button');
+      scopeBtn.type = 'button';
+      scopeBtn.className = 'map-edge-custom-btn';
+      scopeBtn.title = 'Click to toggle: local (this post only) vs global (Glossary)';
+      scopeBtn.textContent = merge.local ? 'local' : 'global';
+      scopeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        merge.local = !merge.local;
+        renderComposerMap();
+      });
+
+      const txt = document.createElement('span');
+      txt.textContent = `"${merge.tag}"`;
+
       const unmergeBtn = document.createElement('button');
       unmergeBtn.type = 'button';
       unmergeBtn.className = 'pill-remove';
@@ -2527,7 +2583,7 @@ function renderComposerMap() {
         );
         renderComposerMap();
       });
-      badge.appendChild(unmergeBtn);
+      badge.append(scopeBtn, txt, unmergeBtn);
       el.appendChild(badge);
     }
 
@@ -2563,10 +2619,22 @@ function renderComposerMap() {
       if (!sourceItem) return;
 
       // Dragging a new #hashtag onto an existing node merges it as an alias!
+      // Default to local (this post only) if it's a common word, otherwise global.
       if (sourceItem.isHashtag && !item.isHashtag && sourceItem.rawTag) {
-        pendingAliasMerges.push({ tag: sourceItem.rawTag, targetNodeId: item.key });
+        const isCommon = commonWordsCache.some(
+          (w) => w.toLowerCase() === sourceItem.rawTag.toLowerCase()
+        );
+        pendingAliasMerges.push({
+          tag: sourceItem.rawTag,
+          targetNodeId: item.key,
+          local: isCommon,
+        });
         renderComposerMap();
-        showToast(`Will add "${sourceItem.rawTag}" as alias for ${item.label} on Save`);
+        showToast(
+          isCommon
+            ? `Added local alias "${sourceItem.rawTag}" → ${item.label} (this post only)`
+            : `Will add "${sourceItem.rawTag}" as alias for ${item.label} on Save`
+        );
         return;
       }
 
@@ -3310,10 +3378,15 @@ postBtnEl.addEventListener('click', async () => {
   let mergedAliases = 0;
   let savedEdges = 0;
 
-  // 1. Commit any #hashtags merged as aliases via drag-and-drop
+  // 1. Commit any #hashtags merged as global aliases; keep local aliases scoped to this post
+  const localAliasesForPost = [];
   for (const merge of pendingAliasMerges) {
-    const ok = await apiAddAlias(merge.targetNodeId, merge.tag);
-    if (ok) mergedAliases += 1;
+    if (merge.local) {
+      localAliasesForPost.push({ tag: merge.tag, targetNodeId: merge.targetNodeId, local: true });
+    } else {
+      const ok = await apiAddAlias(merge.targetNodeId, merge.tag);
+      if (ok) mergedAliases += 1;
+    }
     if (!attachedNodes.includes(merge.targetNodeId)) {
       attachedNodes.push(merge.targetNodeId);
     }
@@ -3392,6 +3465,9 @@ postBtnEl.addEventListener('click', async () => {
   const postId = isEditing ? editingPostId : `post-${Date.now()}`;
   if (savedUserEdges.length > 0) {
     postEdgesById[postId] = savedUserEdges;
+  }
+  if (localAliasesForPost.length > 0) {
+    postLocalAliasesById[postId] = localAliasesForPost;
   }
 
   const trailingPlace = memoryPlaceEl.value.trim();
