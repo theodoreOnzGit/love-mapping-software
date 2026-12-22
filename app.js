@@ -1609,7 +1609,7 @@ function renderRefineList() {
     if (!node.aliases || node.aliases.length === 0) {
       const none = document.createElement('span');
       none.className = 'muted';
-      none.textContent = 'No aliases yet — add one below.';
+      none.textContent = 'This is the same as…';
       chips.appendChild(none);
     } else {
       for (const alias of node.aliases) {
@@ -1748,7 +1748,7 @@ function renderRefineList() {
     const addInput = document.createElement('input');
     addInput.type = 'text';
     addInput.className = 'add-alias-input';
-    addInput.placeholder = `+ Add alias for ${node.title}...`;
+    addInput.placeholder = `This is the same as… (for ${node.title})`;
     addInput.setAttribute('aria-label', `Add alias for ${node.title}`);
     const addBtn = document.createElement('button');
     addBtn.type = 'submit';
