@@ -240,6 +240,9 @@
             <button type="button" class="filter-pill glossary-tab active" data-glossary-tab="nodes">
               Nodes &amp; Aliases <span class="filter-count" id="glossary-count-nodes">0</span>
             </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="places">
+              Places <span class="filter-count" id="glossary-count-places">0</span>
+            </button>
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="common">
               Common Words <span class="filter-count" id="glossary-count-common">0</span>
             </button>
@@ -276,6 +279,23 @@
           </div>
 
           <pre id="toml-preview" class="toml-preview" hidden></pre>
+        </section>
+
+        <section id="glossary-panel-places" class="card dictionary-card" aria-label="Places" hidden>
+          <div class="dictionary-col">
+            <h3>Places <span class="muted">locations</span></h3>
+            <form id="add-place-form" class="add-alias-form">
+              <input
+                type="text"
+                id="glossary-place-input"
+                class="add-alias-input"
+                list="place-suggestions"
+                placeholder="+ Add place (e.g. Kovan)..."
+              />
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="glossary-places-list" class="alias-chips"></div>
+          </div>
         </section>
 
         <section id="glossary-panel-common" class="card dictionary-card" aria-label="Common words" hidden>

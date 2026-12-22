@@ -5,6 +5,7 @@ const STORAGE_NODES_KEY = 'lovemap_demo_nodes_v1';
 const STORAGE_POSTS_KEY = 'lovemap_demo_posts_v1';
 const STORAGE_COMMON_WORDS_KEY = 'lovemap_demo_common_words_v1';
 const STORAGE_CONNECTORS_KEY = 'lovemap_demo_connectors_v1';
+const STORAGE_PLACES_KEY = 'lovemap_places_v1';
 const MAX_SUGGESTIONS = 3;
 
 const DEFAULT_DEMO_NODES = [
@@ -75,10 +76,15 @@ const feedEl = document.getElementById('feed');
 const refineFilterEl = document.getElementById('refine-filter');
 const glossaryTabButtons = Array.from(document.querySelectorAll('.glossary-tab'));
 const glossaryCountNodesEl = document.getElementById('glossary-count-nodes');
+const glossaryCountPlacesEl = document.getElementById('glossary-count-places');
 const glossaryCountCommonEl = document.getElementById('glossary-count-common');
 const glossaryCountConnectorsEl = document.getElementById('glossary-count-connectors');
 const glossaryCountPermanentEl = document.getElementById('glossary-count-permanent');
 const nodesSubfiltersEl = document.getElementById('nodes-subfilters');
+const glossaryPanelPlacesEl = document.getElementById('glossary-panel-places');
+const addPlaceFormEl = document.getElementById('add-place-form');
+const glossaryPlaceInputEl = document.getElementById('glossary-place-input');
+const glossaryPlacesListEl = document.getElementById('glossary-places-list');
 const glossaryPanelCommonEl = document.getElementById('glossary-panel-common');
 const glossaryPanelConnectorsEl = document.getElementById('glossary-panel-connectors');
 const glossaryPanelPermanentEl = document.getElementById('glossary-panel-permanent');
@@ -142,6 +148,7 @@ let nodesCache = [];
 let commonWordsCache = [];
 let customConnectorsCache = [];
 let standardEdgesCache = [];
+let placesCache = [];
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
@@ -510,6 +517,102 @@ function fuzzyMatches(haystack, query) {
   return qi === q.length;
 }
 
+function loadPlaces() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_PLACES_KEY) || '[]');
+    placesCache = Array.isArray(saved) ? saved : [];
+  } catch {
+    placesCache = [];
+  }
+  // Also collect any places already present on saved posts
+  for (const p of postsCache) {
+    if (!p.place_label) continue;
+    for (const part of p.place_label.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)) {
+      if (!placesCache.some((x) => x.toLowerCase() === part.toLowerCase())) {
+        placesCache.push(part);
+      }
+    }
+  }
+}
+
+function savePlaces() {
+  try {
+    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(placesCache));
+  } catch {}
+}
+
+function renderPlacesList() {
+  if (!glossaryPlacesListEl) return;
+  if (glossaryCountPlacesEl) {
+    glossaryCountPlacesEl.textContent = String(placesCache.length);
+  }
+  const q = refineFilterEl.value.trim();
+  const visible = placesCache.filter((p) => fuzzyMatches(p, q));
+  glossaryPlacesListEl.innerHTML = '';
+  if (visible.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent =
+      placesCache.length === 0
+        ? 'No places yet — add one above or tag a Place in New Post.'
+        : 'No places match your search.';
+    glossaryPlacesListEl.appendChild(empty);
+    return;
+  }
+
+  for (const place of visible) {
+    const chip = document.createElement('span');
+    chip.className = 'alias-chip';
+
+    const labelBtn = document.createElement('button');
+    labelBtn.type = 'button';
+    labelBtn.className = 'alias-label-btn';
+    labelBtn.title = 'Click to edit place';
+    labelBtn.textContent = place;
+    labelBtn.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'alias-edit-input';
+      input.value = place;
+      const commit = () => {
+        const next = input.value.trim();
+        if (next && next !== place) {
+          const idx = placesCache.indexOf(place);
+          if (idx !== -1) placesCache[idx] = next;
+          savePlaces();
+          updatePlaceSuggestions();
+          showToast(`Updated place "${place}" → "${next}"`);
+        }
+        renderPlacesList();
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        else if (e.key === 'Escape') renderPlacesList();
+      });
+      input.addEventListener('blur', commit);
+      chip.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'alias-remove-btn';
+    delBtn.textContent = '×';
+    delBtn.title = `Delete "${place}"`;
+    delBtn.addEventListener('click', () => {
+      placesCache = placesCache.filter((p) => p !== place);
+      savePlaces();
+      updatePlaceSuggestions();
+      renderPlacesList();
+      showToast(`Deleted place "${place}"`);
+    });
+
+    chip.append(labelBtn, delBtn);
+    glossaryPlacesListEl.appendChild(chip);
+  }
+}
+
 function setGlossaryTab(tab) {
   activeGlossaryTab = tab;
   for (const btn of glossaryTabButtons) {
@@ -517,10 +620,12 @@ function setGlossaryTab(tab) {
   }
   if (nodesSubfiltersEl) nodesSubfiltersEl.hidden = tab !== 'nodes';
   if (refineNodeListEl) refineNodeListEl.hidden = tab !== 'nodes';
+  if (glossaryPanelPlacesEl) glossaryPanelPlacesEl.hidden = tab !== 'places';
   if (glossaryPanelCommonEl) glossaryPanelCommonEl.hidden = tab !== 'common';
   if (glossaryPanelConnectorsEl) glossaryPanelConnectorsEl.hidden = tab !== 'connectors';
   if (glossaryPanelPermanentEl) glossaryPanelPermanentEl.hidden = tab !== 'permanent';
   renderRefineList();
+  renderPlacesList();
   renderDictionaryLists();
   renderStandardEdgesList();
 }
@@ -2486,7 +2591,8 @@ function updatePlaceSuggestions() {
     addOpt(`#${tag}`);
   }
 
-  // 2. Include known node titles & aliases
+  // 2. Include saved places & known node titles/aliases
+  for (const place of placesCache) addOpt(place);
   for (const node of nodesCache) {
     addOpt(node.title);
     for (const alias of node.aliases || []) {
@@ -3177,9 +3283,26 @@ postTextEl.addEventListener('scroll', () => {
 linkSearchEl.addEventListener('input', refreshSuggestions);
 refineFilterEl.addEventListener('input', () => {
   renderRefineList();
+  renderPlacesList();
   renderDictionaryLists();
   renderStandardEdgesList();
 });
+
+if (addPlaceFormEl) {
+  addPlaceFormEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = glossaryPlaceInputEl.value.trim();
+    if (!val) return;
+    if (!placesCache.some((p) => p.toLowerCase() === val.toLowerCase())) {
+      placesCache.push(val);
+      savePlaces();
+      updatePlaceSuggestions();
+      renderPlacesList();
+      showToast(`Added place "${val}"`);
+    }
+    glossaryPlaceInputEl.value = '';
+  });
+}
 
 for (const btn of glossaryTabButtons) {
   btn.addEventListener('click', () => setGlossaryTab(btn.dataset.glossaryTab || 'nodes'));
@@ -3481,6 +3604,13 @@ postBtnEl.addEventListener('click', async () => {
     addPlaceChip(trailingPlace);
   }
   const placeLabel = selectedPlaces.length > 0 ? selectedPlaces.join(', ') : null;
+  for (const p of selectedPlaces) {
+    if (!placesCache.some((x) => x.toLowerCase() === p.toLowerCase())) {
+      placesCache.push(p);
+    }
+  }
+  savePlaces();
+  renderPlacesList();
 
   const post = {
     id: postId,
@@ -3687,6 +3817,8 @@ async function init() {
   await apiListCommonWords();
   await apiListCustomConnectors();
   await apiListStandardEdges();
+  loadPlaces();
+  renderPlacesList();
   renderDictionaryLists();
   renderStandardEdgesList();
   if (invoke) {
