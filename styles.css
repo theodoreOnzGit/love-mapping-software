@@ -394,12 +394,48 @@ input[type="text"]:focus {
 
 .map-context-field input.map-context-input {
   width: 100%;
+  min-width: 90px;
+  flex: 1;
   border: none;
   background: transparent;
   padding: 0.15rem 0;
   font-size: 0.82rem;
   color: var(--text);
   outline: none;
+}
+
+.place-field {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  cursor: text;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.place-field.is-drop-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(254, 128, 25, 0.25);
+}
+
+.place-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.place-chips:empty {
+  display: none;
+}
+
+.place-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: var(--pill);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.76rem;
 }
 
 .composer-map-canvas {
