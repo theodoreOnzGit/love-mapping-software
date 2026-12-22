@@ -44,6 +44,14 @@ enum BackendRequest {
         edge: Edge,
         reply: Sender<bool>,
     },
+    RemoveEdge {
+        edge: Edge,
+        reply: Sender<bool>,
+    },
+    PromoteEdgesToStandard {
+        edges: Vec<Edge>,
+        reply: Sender<usize>,
+    },
     ListCommonWords {
         reply: Sender<Vec<String>>,
     },
@@ -106,6 +114,14 @@ pub enum ClientCommand {
         edge: Edge,
         reply: Sender<bool>,
     },
+    RemoveEdge {
+        edge: Edge,
+        reply: Sender<bool>,
+    },
+    PromoteEdgesToStandard {
+        edges: Vec<Edge>,
+        reply: Sender<usize>,
+    },
     ListCommonWords {
         reply: Sender<Vec<String>>,
     },
@@ -152,6 +168,16 @@ pub enum ClientCommand {
     CreatePost {
         post: MemoryPost,
         reply: Sender<MemoryPost>,
+    },
+    UpdatePost {
+        post_id: String,
+        text: String,
+        reply: Sender<bool>,
+    },
+    DeletePost {
+        post_id: String,
+        edges_to_remove: Vec<Edge>,
+        reply: Sender<bool>,
     },
     ListPosts {
         reply: Sender<Vec<MemoryPost>>,
@@ -208,6 +234,30 @@ impl ClientHandle {
             return false;
         }
         rx.recv().unwrap_or(false)
+    }
+
+    pub fn remove_edge(&self, edge: Edge) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveEdge { edge, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn promote_edges_to_standard(&self, edges: Vec<Edge>) -> usize {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::PromoteEdgesToStandard { edges, reply })
+            .is_err()
+        {
+            return 0;
+        }
+        rx.recv().unwrap_or(0)
     }
 
     pub fn list_common_words(&self) -> Vec<String> {
@@ -348,6 +398,38 @@ impl ClientHandle {
             .send(ClientCommand::CreatePost { post, reply })
             .ok()?;
         rx.recv().ok()
+    }
+
+    pub fn update_post(&self, post_id: String, text: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::UpdatePost {
+                post_id,
+                text,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn delete_post(&self, post_id: String, edges_to_remove: Vec<Edge>) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::DeletePost {
+                post_id,
+                edges_to_remove,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
     }
 
     pub fn list_posts(&self) -> Vec<MemoryPost> {
@@ -610,6 +692,48 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 };
                 let _ = reply.send(added);
             }
+            BackendRequest::RemoveEdge { edge, reply } => {
+                let before = pack.edges.len();
+                pack.edges.retain(|e| {
+                    !(e.from.eq_ignore_ascii_case(&edge.from)
+                        && e.to.eq_ignore_ascii_case(&edge.to)
+                        && e.kind == edge.kind)
+                });
+                let removed = pack.edges.len() != before;
+                if removed {
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
+                }
+                let _ = reply.send(removed);
+            }
+            BackendRequest::PromoteEdgesToStandard { edges, reply } => {
+                let mut added_count = 0usize;
+                if let Some(std_path) = sibling_pack_file(pack_path.as_deref(), "standard.toml") {
+                    let mut std_pack = load_pack_from_file(&std_path).unwrap_or_else(|| Pack {
+                        id: "standard".to_string(),
+                        scope: None,
+                        nodes: Vec::new(),
+                        edges: Vec::new(),
+                    });
+                    for edge in edges {
+                        let duplicate = std_pack.edges.iter().any(|e| {
+                            e.from.eq_ignore_ascii_case(&edge.from)
+                                && e.to.eq_ignore_ascii_case(&edge.to)
+                                && e.kind == edge.kind
+                        });
+                        if !duplicate
+                            && !edge.from.trim().is_empty()
+                            && !edge.to.trim().is_empty()
+                        {
+                            std_pack.edges.push(edge);
+                            added_count += 1;
+                        }
+                    }
+                    if added_count > 0 {
+                        persist_pack_if_configured(&std_pack, Some(&std_path));
+                    }
+                }
+                let _ = reply.send(added_count);
+            }
             BackendRequest::ListCommonWords { reply } => {
                 let _ = reply.send(common_words.clone());
             }
@@ -739,6 +863,12 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             ClientCommand::AddEdge { edge, reply } => {
                 let _ = backend.send(BackendRequest::AddEdge { edge, reply });
             }
+            ClientCommand::RemoveEdge { edge, reply } => {
+                let _ = backend.send(BackendRequest::RemoveEdge { edge, reply });
+            }
+            ClientCommand::PromoteEdgesToStandard { edges, reply } => {
+                let _ = backend.send(BackendRequest::PromoteEdgesToStandard { edges, reply });
+            }
             ClientCommand::ListCommonWords { reply } => {
                 let _ = backend.send(BackendRequest::ListCommonWords { reply });
             }
@@ -815,6 +945,40 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             ClientCommand::CreatePost { post, reply } => {
                 posts.insert(0, post.clone());
                 let _ = reply.send(post);
+            }
+            ClientCommand::UpdatePost {
+                post_id,
+                text,
+                reply,
+            } => {
+                let updated = if let Some(p) = posts.iter_mut().find(|p| p.id == post_id) {
+                    p.text = text;
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(updated);
+            }
+            ClientCommand::DeletePost {
+                post_id,
+                edges_to_remove,
+                reply,
+            } => {
+                let before = posts.len();
+                posts.retain(|p| p.id != post_id);
+                let deleted = posts.len() != before;
+                if deleted {
+                    for edge in edges_to_remove {
+                        let (tx, rx) = mpsc::channel();
+                        if backend
+                            .send(BackendRequest::RemoveEdge { edge, reply: tx })
+                            .is_ok()
+                        {
+                            let _ = rx.recv();
+                        }
+                    }
+                }
+                let _ = reply.send(deleted);
             }
             ClientCommand::ListPosts { reply } => {
                 let _ = reply.send(posts.clone());

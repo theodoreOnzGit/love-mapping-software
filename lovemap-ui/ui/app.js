@@ -112,6 +112,8 @@ let customConnectorsCache = [];
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
+let postEdgesById = {}; // { [postId]: Edge[] }
+let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
 let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
@@ -848,9 +850,12 @@ function renderAttached() {
 function renderFeed(posts) {
   postsCache = Array.isArray(posts) ? posts : [];
   feedEl.innerHTML = '';
-  for (const post of posts) {
+  for (const post of postsCache) {
     const card = document.createElement('article');
     card.className = 'card';
+
+    const header = document.createElement('div');
+    header.className = 'post-header';
 
     const meta = document.createElement('div');
     meta.className = 'muted';
@@ -861,9 +866,112 @@ function renderFeed(posts) {
       .filter(Boolean)
       .join(' · ');
 
-    const body = document.createElement('p');
-    body.className = 'post-text';
-    body.textContent = post.text;
+    const actions = document.createElement('div');
+    actions.className = 'post-actions';
+
+    const userEdges = postEdgesById[post.id] || post.edges || [];
+    if (userEdges.length > 0) {
+      const permBtn = document.createElement('button');
+      permBtn.type = 'button';
+      permBtn.className = 'secondary-btn small-btn';
+      permBtn.textContent = 'Save connections permanent';
+      permBtn.addEventListener('click', async () => {
+        if (invoke) {
+          const count = await invoke('promote_edges_to_standard', { edges: userEdges });
+          showToast(
+            count > 0
+              ? `Saved ${count} connection${count === 1 ? '' : 's'} to standard.toml`
+              : 'Connections already in standard.toml'
+          );
+        } else {
+          showToast(`Promoted ${userEdges.length} connection(s) to standard pack (preview)`);
+        }
+      });
+      actions.appendChild(permBtn);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'secondary-btn small-btn';
+    editBtn.textContent = 'Edit';
+    editBtn.addEventListener('click', () => {
+      editingPostId = editingPostId === post.id ? null : post.id;
+      renderFeed(postsCache);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'secondary-btn small-btn danger-btn';
+    delBtn.textContent = 'Delete';
+    delBtn.addEventListener('click', async () => {
+      const edgesToRemove = postEdgesById[post.id] || post.edges || [];
+      delete postEdgesById[post.id];
+      if (invoke) {
+        await invoke('delete_post', { postId: post.id, edgesToRemove });
+        const nextPosts = await invoke('list_posts');
+        renderFeed(nextPosts);
+      } else {
+        localPosts = localPosts.filter((p) => p.id !== post.id);
+        saveLocalPosts(localPosts);
+        renderFeed(localPosts);
+      }
+      showToast(
+        edgesToRemove.length > 0
+          ? `Deleted post & removed ${edgesToRemove.length} user connection(s)`
+          : 'Deleted post'
+      );
+    });
+
+    actions.append(editBtn, delBtn);
+    header.append(meta, actions);
+
+    card.appendChild(header);
+
+    if (editingPostId === post.id) {
+      const editBox = document.createElement('div');
+      editBox.className = 'post-edit-box';
+      const ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.value = post.text;
+      const btnRow = document.createElement('div');
+      btnRow.className = 'post-actions';
+      const saveEditBtn = document.createElement('button');
+      saveEditBtn.type = 'button';
+      saveEditBtn.className = 'primary-btn small-btn';
+      saveEditBtn.textContent = 'Save';
+      saveEditBtn.addEventListener('click', async () => {
+        const nextText = ta.value.trim();
+        if (!nextText) return;
+        editingPostId = null;
+        if (invoke) {
+          await invoke('update_post', { postId: post.id, text: nextText });
+          const nextPosts = await invoke('list_posts');
+          renderFeed(nextPosts);
+        } else {
+          const target = localPosts.find((p) => p.id === post.id);
+          if (target) target.text = nextText;
+          saveLocalPosts(localPosts);
+          renderFeed(localPosts);
+        }
+        showToast('Post updated');
+      });
+      const cancelEditBtn = document.createElement('button');
+      cancelEditBtn.type = 'button';
+      cancelEditBtn.className = 'secondary-btn small-btn';
+      cancelEditBtn.textContent = 'Cancel';
+      cancelEditBtn.addEventListener('click', () => {
+        editingPostId = null;
+        renderFeed(postsCache);
+      });
+      btnRow.append(saveEditBtn, cancelEditBtn);
+      editBox.append(ta, btnRow);
+      card.appendChild(editBox);
+    } else {
+      const body = document.createElement('p');
+      body.className = 'post-text';
+      body.textContent = post.text;
+      card.appendChild(body);
+    }
 
     const linksWrap = document.createElement('div');
     linksWrap.className = 'attached-links';
@@ -874,7 +982,7 @@ function renderFeed(posts) {
       linksWrap.appendChild(span);
     }
 
-    card.append(meta, body, linksWrap);
+    card.appendChild(linksWrap);
     feedEl.appendChild(card);
   }
 }
@@ -2081,19 +2189,29 @@ postBtnEl.addEventListener('click', async () => {
     ...proposedEdges.filter((p) => !confirmedPairs.has(p.pairKey)),
   ];
 
+  const savedUserEdges = [];
   for (const edge of edgesToSave) {
-    const ok = await apiAddEdge({
+    const edgeObj = {
       from: edge.from,
       to: edge.to,
       kind: edge.kind,
       note: edge.note || null,
       citations: [],
-    });
-    if (ok) savedEdges += 1;
+    };
+    const ok = await apiAddEdge(edgeObj);
+    if (ok) {
+      savedEdges += 1;
+      savedUserEdges.push(edgeObj);
+    }
+  }
+
+  const postId = `post-${Date.now()}`;
+  if (savedUserEdges.length > 0) {
+    postEdgesById[postId] = savedUserEdges;
   }
 
   const post = {
-    id: `post-${Date.now()}`,
+    id: postId,
     text,
     media: Array.from(mediaInputEl.files || []).map((f) => f.name),
     date_label: memoryDateEl.value || todayIsoDate(),
