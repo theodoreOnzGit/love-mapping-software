@@ -29,6 +29,16 @@ fn add_node(state: State<'_, AppState>, node: Node) -> bool {
 }
 
 #[tauri::command]
+fn update_node(state: State<'_, AppState>, node_id: String, title: String, summary: String) -> bool {
+    state.client.update_node(node_id, title, summary)
+}
+
+#[tauri::command]
+fn remove_node(state: State<'_, AppState>, node_id: String) -> bool {
+    state.client.remove_node(node_id)
+}
+
+#[tauri::command]
 fn add_edge(state: State<'_, AppState>, edge: Edge) -> bool {
     state.client.add_edge(edge)
 }
@@ -69,6 +79,16 @@ fn add_common_word(state: State<'_, AppState>, word: String) -> bool {
 }
 
 #[tauri::command]
+fn rename_common_word(state: State<'_, AppState>, old_word: String, new_word: String) -> bool {
+    state.client.rename_common_word(old_word, new_word)
+}
+
+#[tauri::command]
+fn remove_common_word(state: State<'_, AppState>, word: String) -> bool {
+    state.client.remove_common_word(word)
+}
+
+#[tauri::command]
 fn list_custom_connectors(state: State<'_, AppState>) -> Vec<CustomConnector> {
     state.client.list_custom_connectors()
 }
@@ -76,6 +96,23 @@ fn list_custom_connectors(state: State<'_, AppState>) -> Vec<CustomConnector> {
 #[tauri::command]
 fn add_custom_connector(state: State<'_, AppState>, phrase: String, kind: EdgeKind) -> bool {
     state.client.add_custom_connector(phrase, kind)
+}
+
+#[tauri::command]
+fn update_custom_connector(
+    state: State<'_, AppState>,
+    old_phrase: String,
+    new_phrase: String,
+    kind: EdgeKind,
+) -> bool {
+    state
+        .client
+        .update_custom_connector(old_phrase, new_phrase, kind)
+}
+
+#[tauri::command]
+fn remove_custom_connector(state: State<'_, AppState>, phrase: String) -> bool {
+    state.client.remove_custom_connector(phrase)
 }
 
 #[tauri::command]
@@ -181,6 +218,8 @@ fn main() {
             suggest_links,
             list_nodes,
             add_node,
+            update_node,
+            remove_node,
             add_edge,
             remove_edge,
             promote_edges_to_standard,
@@ -189,8 +228,12 @@ fn main() {
             remove_standard_edge,
             list_common_words,
             add_common_word,
+            rename_common_word,
+            remove_common_word,
             list_custom_connectors,
             add_custom_connector,
+            update_custom_connector,
+            remove_custom_connector,
             add_alias,
             remove_alias,
             rename_alias,
