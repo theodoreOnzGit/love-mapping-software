@@ -81,6 +81,7 @@ const addConnectorFormEl = document.getElementById('add-connector-form');
 const connectorPhraseInputEl = document.getElementById('connector-phrase-input');
 const connectorKindSelectEl = document.getElementById('connector-kind-select');
 const customConnectorsListEl = document.getElementById('custom-connectors-list');
+const standardEdgesListEl = document.getElementById('standard-edges-list');
 const copyTomlBtn = document.getElementById('copy-toml-btn');
 const exportTomlBtn = document.getElementById('export-toml-btn');
 const importTomlInput = document.getElementById('import-toml-input');
@@ -118,6 +119,7 @@ const BUILTIN_CONNECTOR_CUES = [
 let nodesCache = [];
 let commonWordsCache = [];
 let customConnectorsCache = [];
+let standardEdgesCache = [];
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
@@ -441,6 +443,111 @@ async function apiAddCustomConnector(phrase, kind) {
     renderComposerMap();
   }
   return ok;
+}
+
+async function apiListStandardEdges() {
+  if (invoke) {
+    standardEdgesCache = await invoke('list_standard_edges');
+  }
+  return standardEdgesCache;
+}
+
+function renderStandardEdgesList() {
+  if (!standardEdgesListEl) return;
+  standardEdgesListEl.innerHTML = '';
+  if (standardEdgesCache.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = 'No permanent connections yet — click "Save connections permanent" on a post.';
+    standardEdgesListEl.appendChild(empty);
+    return;
+  }
+
+  for (const edge of standardEdgesCache) {
+    const pill = document.createElement('span');
+    pill.className = 'map-edge-pill is-confirmed';
+
+    const fromSpan = document.createElement('span');
+    fromSpan.textContent = nodeById(edge.from)?.title || edge.from;
+
+    const select = document.createElement('select');
+    select.className = 'map-edge-select';
+    for (const kind of EDGE_KINDS) {
+      const opt = document.createElement('option');
+      opt.value = `kind:${kind}`;
+      opt.textContent = kind.replace(/_/g, ' ');
+      select.appendChild(opt);
+    }
+    for (const c of customConnectorsCache) {
+      const opt = document.createElement('option');
+      opt.value = `custom:${c.kind}:${c.phrase}`;
+      opt.textContent = c.phrase;
+      select.appendChild(opt);
+    }
+    if (
+      edge.note &&
+      !customConnectorsCache.some((c) => c.phrase.toLowerCase() === edge.note.toLowerCase())
+    ) {
+      const opt = document.createElement('option');
+      opt.value = `custom:${edge.kind}:${edge.note}`;
+      opt.textContent = edge.note;
+      select.appendChild(opt);
+    }
+    if (edge.note) {
+      const matchVal = Array.from(select.options).find(
+        (o) => o.value.startsWith('custom:') && o.textContent.toLowerCase() === edge.note.toLowerCase()
+      )?.value;
+      select.value = matchVal || `kind:${edge.kind}`;
+    } else {
+      select.value = `kind:${edge.kind}`;
+    }
+
+    select.addEventListener('change', async () => {
+      const val = select.value;
+      let nextKind = edge.kind;
+      let nextNote = null;
+      if (val.startsWith('kind:')) {
+        nextKind = val.slice(5);
+      } else if (val.startsWith('custom:')) {
+        const rest = val.slice(7);
+        const colon = rest.indexOf(':');
+        nextKind = rest.slice(0, colon);
+        nextNote = rest.slice(colon + 1);
+      }
+      const nextEdge = { ...edge, kind: nextKind, note: nextNote };
+      if (invoke) {
+        await invoke('update_standard_edge', { oldEdge: edge, newEdge: nextEdge });
+        await apiListStandardEdges();
+      } else {
+        edge.kind = nextKind;
+        edge.note = nextNote;
+      }
+      renderStandardEdgesList();
+      showToast('Updated permanent connection in standard.toml');
+    });
+
+    const toSpan = document.createElement('span');
+    toSpan.textContent = nodeById(edge.to)?.title || edge.to;
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'pill-remove';
+    delBtn.textContent = '×';
+    delBtn.title = 'Delete permanent connection';
+    delBtn.addEventListener('click', async () => {
+      if (invoke) {
+        await invoke('remove_standard_edge', { edge });
+        await apiListStandardEdges();
+      } else {
+        standardEdgesCache = standardEdgesCache.filter((e) => e !== edge);
+      }
+      renderStandardEdgesList();
+      showToast('Deleted permanent connection from standard.toml');
+    });
+
+    pill.append(fromSpan, select, toSpan, delBtn);
+    standardEdgesListEl.appendChild(pill);
+  }
 }
 
 function renderDictionaryLists() {
@@ -923,6 +1030,8 @@ function renderFeed(posts) {
       permBtn.addEventListener('click', async () => {
         if (invoke) {
           const count = await invoke('promote_edges_to_standard', { edges: userEdges });
+          await apiListStandardEdges();
+          renderStandardEdgesList();
           showToast(
             count > 0
               ? `Saved ${count} connection${count === 1 ? '' : 's'} to standard.toml`
@@ -2512,7 +2621,9 @@ async function init() {
   await apiListNodes();
   await apiListCommonWords();
   await apiListCustomConnectors();
+  await apiListStandardEdges();
   renderDictionaryLists();
+  renderStandardEdgesList();
   if (invoke) {
     const posts = await invoke('list_posts');
     renderFeed(posts);

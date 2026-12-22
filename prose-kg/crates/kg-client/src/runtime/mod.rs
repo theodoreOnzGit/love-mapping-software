@@ -52,6 +52,18 @@ enum BackendRequest {
         edges: Vec<Edge>,
         reply: Sender<usize>,
     },
+    ListStandardEdges {
+        reply: Sender<Vec<Edge>>,
+    },
+    UpdateStandardEdge {
+        old_edge: Edge,
+        new_edge: Edge,
+        reply: Sender<bool>,
+    },
+    RemoveStandardEdge {
+        edge: Edge,
+        reply: Sender<bool>,
+    },
     ListCommonWords {
         reply: Sender<Vec<String>>,
     },
@@ -121,6 +133,18 @@ pub enum ClientCommand {
     PromoteEdgesToStandard {
         edges: Vec<Edge>,
         reply: Sender<usize>,
+    },
+    ListStandardEdges {
+        reply: Sender<Vec<Edge>>,
+    },
+    UpdateStandardEdge {
+        old_edge: Edge,
+        new_edge: Edge,
+        reply: Sender<bool>,
+    },
+    RemoveStandardEdge {
+        edge: Edge,
+        reply: Sender<bool>,
     },
     ListCommonWords {
         reply: Sender<Vec<String>>,
@@ -258,6 +282,46 @@ impl ClientHandle {
             return 0;
         }
         rx.recv().unwrap_or(0)
+    }
+
+    pub fn list_standard_edges(&self) -> Vec<Edge> {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::ListStandardEdges { reply })
+            .is_err()
+        {
+            return Vec::new();
+        }
+        rx.recv().unwrap_or_default()
+    }
+
+    pub fn update_standard_edge(&self, old_edge: Edge, new_edge: Edge) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::UpdateStandardEdge {
+                old_edge,
+                new_edge,
+                reply,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn remove_standard_edge(&self, edge: Edge) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveStandardEdge { edge, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
     }
 
     pub fn list_common_words(&self) -> Vec<String> {
@@ -734,6 +798,53 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 }
                 let _ = reply.send(added_count);
             }
+            BackendRequest::ListStandardEdges { reply } => {
+                let edges = sibling_pack_file(pack_path.as_deref(), "standard.toml")
+                    .and_then(|p| load_pack_from_file(&p))
+                    .map(|p| p.edges)
+                    .unwrap_or_default();
+                let _ = reply.send(edges);
+            }
+            BackendRequest::UpdateStandardEdge {
+                old_edge,
+                new_edge,
+                reply,
+            } => {
+                let mut updated = false;
+                if let Some(std_path) = sibling_pack_file(pack_path.as_deref(), "standard.toml")
+                    && let Some(mut std_pack) = load_pack_from_file(&std_path)
+                    && let Some(slot) = std_pack.edges.iter_mut().find(|e| {
+                        e.from.eq_ignore_ascii_case(&old_edge.from)
+                            && e.to.eq_ignore_ascii_case(&old_edge.to)
+                            && e.kind == old_edge.kind
+                            && e.note == old_edge.note
+                    })
+                {
+                    *slot = new_edge;
+                    persist_pack_if_configured(&std_pack, Some(&std_path));
+                    updated = true;
+                }
+                let _ = reply.send(updated);
+            }
+            BackendRequest::RemoveStandardEdge { edge, reply } => {
+                let mut removed = false;
+                if let Some(std_path) = sibling_pack_file(pack_path.as_deref(), "standard.toml")
+                    && let Some(mut std_pack) = load_pack_from_file(&std_path)
+                {
+                    let before = std_pack.edges.len();
+                    std_pack.edges.retain(|e| {
+                        !(e.from.eq_ignore_ascii_case(&edge.from)
+                            && e.to.eq_ignore_ascii_case(&edge.to)
+                            && e.kind == edge.kind
+                            && e.note == edge.note)
+                    });
+                    if std_pack.edges.len() != before {
+                        persist_pack_if_configured(&std_pack, Some(&std_path));
+                        removed = true;
+                    }
+                }
+                let _ = reply.send(removed);
+            }
             BackendRequest::ListCommonWords { reply } => {
                 let _ = reply.send(common_words.clone());
             }
@@ -868,6 +979,23 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             }
             ClientCommand::PromoteEdgesToStandard { edges, reply } => {
                 let _ = backend.send(BackendRequest::PromoteEdgesToStandard { edges, reply });
+            }
+            ClientCommand::ListStandardEdges { reply } => {
+                let _ = backend.send(BackendRequest::ListStandardEdges { reply });
+            }
+            ClientCommand::UpdateStandardEdge {
+                old_edge,
+                new_edge,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::UpdateStandardEdge {
+                    old_edge,
+                    new_edge,
+                    reply,
+                });
+            }
+            ClientCommand::RemoveStandardEdge { edge, reply } => {
+                let _ = backend.send(BackendRequest::RemoveStandardEdge { edge, reply });
             }
             ClientCommand::ListCommonWords { reply } => {
                 let _ = backend.send(BackendRequest::ListCommonWords { reply });

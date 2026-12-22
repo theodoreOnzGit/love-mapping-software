@@ -44,6 +44,21 @@ fn promote_edges_to_standard(state: State<'_, AppState>, edges: Vec<Edge>) -> us
 }
 
 #[tauri::command]
+fn list_standard_edges(state: State<'_, AppState>) -> Vec<Edge> {
+    state.client.list_standard_edges()
+}
+
+#[tauri::command]
+fn update_standard_edge(state: State<'_, AppState>, old_edge: Edge, new_edge: Edge) -> bool {
+    state.client.update_standard_edge(old_edge, new_edge)
+}
+
+#[tauri::command]
+fn remove_standard_edge(state: State<'_, AppState>, edge: Edge) -> bool {
+    state.client.remove_standard_edge(edge)
+}
+
+#[tauri::command]
 fn list_common_words(state: State<'_, AppState>) -> Vec<String> {
     state.client.list_common_words()
 }
@@ -169,6 +184,9 @@ fn main() {
             add_edge,
             remove_edge,
             promote_edges_to_standard,
+            list_standard_edges,
+            update_standard_edge,
+            remove_standard_edge,
             list_common_words,
             add_common_word,
             list_custom_connectors,
