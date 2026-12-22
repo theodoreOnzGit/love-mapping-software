@@ -1327,7 +1327,8 @@ function renderPostHighlights() {
 
   const spans = [];
 
-  // 1. Hashtags
+  // 1. Hashtags (and collect newly defined hashtag terms so subsequent mentions highlight too)
+  const draftHashtagTerms = [];
   const hashRe = /(^|[^\w])(#[a-zA-Z0-9][a-zA-Z0-9_-]*)/g;
   let m;
   while ((m = hashRe.exec(text)) !== null) {
@@ -1336,6 +1337,13 @@ function renderPostHighlights() {
     const tag = m[2].slice(1);
     const isKnown = Boolean(findNodeForHashtag(tag));
     spans.push({ start, end, cls: isKnown ? 'hl-known' : 'hl-hashtag' });
+    if (!isKnown) {
+      draftHashtagTerms.push(tag);
+      const normTitle = buildNodeFromHashtag(tag).title;
+      if (normTitle.toLowerCase() !== tag.toLowerCase()) {
+        draftHashtagTerms.push(normTitle);
+      }
+    }
   }
 
   // 2. Known node titles & aliases (longest first)
@@ -1356,6 +1364,20 @@ function renderPostHighlights() {
       const overlaps = spans.some((s) => start < s.end && end > s.start);
       if (!overlaps) {
         spans.push({ start, end, cls: 'hl-known' });
+      }
+    }
+  }
+
+  // 2b. Subsequent exact matches of newly hashtagged words in the same draft
+  draftHashtagTerms.sort((a, b) => b.length - a.length);
+  for (const term of draftHashtagTerms) {
+    const re = new RegExp(`(^|[^a-zA-Z0-9_#])(${escapeRegExp(term)})(?=$|[^a-zA-Z0-9_])`, 'gi');
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index + m[1].length;
+      const end = start + m[2].length;
+      const overlaps = spans.some((s) => start < s.end && end > s.start);
+      if (!overlaps) {
+        spans.push({ start, end, cls: 'hl-hashtag' });
       }
     }
   }
@@ -1500,8 +1522,17 @@ function findItemMentionsInSentence(sentence, items) {
   for (const item of items) {
     let pos = -1;
     if (item.isHashtag && item.rawTag) {
-      const idx = sentence.toLowerCase().indexOf(`#${item.rawTag.toLowerCase()}`);
-      if (idx !== -1) pos = idx;
+      const hashIdx = sentence.toLowerCase().indexOf(`#${item.rawTag.toLowerCase()}`);
+      if (hashIdx !== -1) pos = hashIdx;
+      const tagTerms = [item.rawTag, buildNodeFromHashtag(item.rawTag).title];
+      for (const t of tagTerms) {
+        const re = new RegExp(`(^|[^a-zA-Z0-9_])(${escapeRegExp(t)})(?=$|[^a-zA-Z0-9_])`, 'i');
+        const m = re.exec(sentence);
+        if (m) {
+          const start = m.index + m[1].length;
+          if (pos === -1 || start < pos) pos = start;
+        }
+      }
     } else {
       const node = nodeById(item.id);
       const terms = node ? [node.title, ...(node.aliases || [])] : [item.label];
