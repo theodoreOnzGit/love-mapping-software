@@ -592,19 +592,21 @@ input[type="text"]:focus {
   color: var(--text);
 }
 
-.map-edge-kind {
+.map-edge-select {
   border: none;
   background: var(--pill);
   color: var(--accent);
   border-radius: 999px;
-  padding: 0.08rem 0.45rem;
+  padding: 0.1rem 0.5rem;
   font: inherit;
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
+  outline: none;
 }
 
-.map-edge-kind:hover {
+.map-edge-select:hover,
+.map-edge-select:focus {
   background: var(--accent-soft);
 }
 
