@@ -745,6 +745,31 @@ function renderPlacesList() {
       input.select();
     });
 
+    const mapBtn = document.createElement('button');
+    mapBtn.type = 'button';
+    mapBtn.className = 'map-edge-custom-btn';
+    mapBtn.textContent = 'Map';
+    mapBtn.title = `Show "${place}" on Google Maps`;
+    let mapFrame = null;
+    mapBtn.addEventListener('click', () => {
+      if (mapFrame) {
+        mapFrame.remove();
+        mapFrame = null;
+        mapBtn.textContent = 'Map';
+        return;
+      }
+      const query = entry.areas && entry.areas.length > 0
+        ? `${place} ${entry.areas[0]}`
+        : place;
+      mapFrame = document.createElement('iframe');
+      mapFrame.className = 'place-map-frame';
+      mapFrame.loading = 'lazy';
+      mapFrame.referrerPolicy = 'no-referrer-when-downgrade';
+      mapFrame.src = `https://maps.google.com/maps?q=${encodeURIComponent(query)}&output=embed`;
+      card.appendChild(mapFrame);
+      mapBtn.textContent = 'Hide';
+    });
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'alias-remove-btn';
@@ -759,7 +784,13 @@ function renderPlacesList() {
       showToast(`Deleted place "${place}"`);
     });
 
-    footer.append(labelBtn, delBtn);
+    const rightBtns = document.createElement('div');
+    rightBtns.style.display = 'inline-flex';
+    rightBtns.style.alignItems = 'center';
+    rightBtns.style.gap = '0.2rem';
+    rightBtns.append(mapBtn, delBtn);
+
+    footer.append(labelBtn, rightBtns);
     card.append(catBadge, photoZone, photoInput, footer);
 
     if (entry.areas && entry.areas.length > 0) {
