@@ -31,6 +31,8 @@ const DEFAULT_DEMO_NODES = [
 // Tabs & Views
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const viewCapture = document.getElementById('view-capture');
+const viewLovemap = document.getElementById('view-lovemap');
+const lovemapOverviewStatsEl = document.getElementById('lovemap-overview-stats');
 const viewProfile = document.getElementById('view-profile');
 const viewRefine = document.getElementById('view-refine');
 const profileGridEl = document.getElementById('profile-grid');
@@ -2831,8 +2833,14 @@ async function syncAllViews() {
   }
 }
 
+function renderLovemapOverview() {
+  if (!lovemapOverviewStatsEl) return;
+  lovemapOverviewStatsEl.textContent = `${nodesCache.length} node${nodesCache.length === 1 ? '' : 's'} · ${standardEdgesCache.length} permanent connection${standardEdgesCache.length === 1 ? '' : 's'}`;
+}
+
 function setActiveTab(name) {
   viewCapture.hidden = name !== 'capture';
+  if (viewLovemap) viewLovemap.hidden = name !== 'lovemap';
   if (viewProfile) viewProfile.hidden = name !== 'profile';
   viewRefine.hidden = name !== 'refine';
   for (const btn of tabButtons) {
@@ -2843,6 +2851,8 @@ function setActiveTab(name) {
   if (name === 'refine') {
     renderRefineList();
     refreshTomlPreviewIfOpen();
+  } else if (name === 'lovemap') {
+    renderLovemapOverview();
   } else if (name === 'profile') {
     renderProfileView();
   } else {
