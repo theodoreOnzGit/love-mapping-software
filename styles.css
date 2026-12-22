@@ -313,6 +313,7 @@ input[type="text"]:focus {
   background: transparent;
   z-index: 1;
   line-height: 1.45;
+  min-height: 140px;
 }
 
 .hl-known {
