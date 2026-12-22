@@ -34,6 +34,16 @@ fn add_edge(state: State<'_, AppState>, edge: Edge) -> bool {
 }
 
 #[tauri::command]
+fn remove_edge(state: State<'_, AppState>, edge: Edge) -> bool {
+    state.client.remove_edge(edge)
+}
+
+#[tauri::command]
+fn promote_edges_to_standard(state: State<'_, AppState>, edges: Vec<Edge>) -> usize {
+    state.client.promote_edges_to_standard(edges)
+}
+
+#[tauri::command]
 fn list_common_words(state: State<'_, AppState>) -> Vec<String> {
     state.client.list_common_words()
 }
@@ -100,6 +110,16 @@ fn create_post(state: State<'_, AppState>, post: MemoryPost) -> Option<MemoryPos
 }
 
 #[tauri::command]
+fn update_post(state: State<'_, AppState>, post_id: String, text: String) -> bool {
+    state.client.update_post(post_id, text)
+}
+
+#[tauri::command]
+fn delete_post(state: State<'_, AppState>, post_id: String, edges_to_remove: Vec<Edge>) -> bool {
+    state.client.delete_post(post_id, edges_to_remove)
+}
+
+#[tauri::command]
 fn list_posts(state: State<'_, AppState>) -> Vec<MemoryPost> {
     state.client.list_posts()
 }
@@ -147,6 +167,8 @@ fn main() {
             list_nodes,
             add_node,
             add_edge,
+            remove_edge,
+            promote_edges_to_standard,
             list_common_words,
             add_common_word,
             list_custom_connectors,
@@ -158,6 +180,8 @@ fn main() {
             import_pack_toml,
             import_zip_bytes,
             create_post,
+            update_post,
+            delete_post,
             list_posts,
             load_picture_blob,
             save_local_picture,
