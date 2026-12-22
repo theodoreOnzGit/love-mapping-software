@@ -40,8 +40,15 @@ body {
 
 .topbar-brand {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.75rem;
+}
+
+.topbar-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .topbar h1 {

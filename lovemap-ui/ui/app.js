@@ -97,6 +97,8 @@ const exportTomlBtn = document.getElementById('export-toml-btn');
 const importTomlInput = document.getElementById('import-toml-input');
 const exportFolderBtn = document.getElementById('export-folder-btn');
 const importFolderInput = document.getElementById('import-folder-input');
+const topbarExportFolderBtn = document.getElementById('topbar-export-folder-btn');
+const topbarImportFolderInput = document.getElementById('topbar-import-folder-input');
 const toggleTomlPreviewBtn = document.getElementById('toggle-toml-preview-btn');
 const tomlPreviewEl = document.getElementById('toml-preview');
 const resetDemoBtn = document.getElementById('reset-demo-btn');
@@ -2835,10 +2837,27 @@ exportFolderBtn.addEventListener('click', async () => {
   exportTomlBtn.click();
 });
 
+if (topbarExportFolderBtn) {
+  topbarExportFolderBtn.addEventListener('click', () => exportFolderBtn.click());
+}
+
+if (topbarImportFolderInput) {
+  topbarImportFolderInput.addEventListener('change', () => {
+    const files = Array.from(topbarImportFolderInput.files || []);
+    topbarImportFolderInput.value = '';
+    if (files.length === 0) return;
+    handleImportFolderFiles(files);
+  });
+}
+
 importFolderInput.addEventListener('change', async () => {
   const files = Array.from(importFolderInput.files || []);
   importFolderInput.value = '';
   if (files.length === 0) return;
+  await handleImportFolderFiles(files);
+});
+
+async function handleImportFolderFiles(files) {
 
   let nodesAdded = 0;
   let aliasesAdded = 0;
@@ -2878,7 +2897,7 @@ importFolderInput.addEventListener('change', async () => {
   showToast(
     `Imported folder: +${nodesAdded} nodes, +${aliasesAdded} aliases, +${wordsAdded} common words, +${connectorsAdded} connectors`
   );
-});
+}
 
 importZipInputEl.addEventListener('change', async () => {
   const file = importZipInputEl.files?.[0];
