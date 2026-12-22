@@ -593,6 +593,10 @@ input[type="text"]:focus {
   gap: 0.65rem;
 }
 
+.profile-card-us {
+  grid-column: 1 / -1;
+}
+
 .profile-role-badge {
   display: inline-block;
   font-size: 0.72rem;

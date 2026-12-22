@@ -2812,8 +2812,8 @@ function readImageFileAsDataUrl(file, onDone) {
 }
 
 const LOVER_PROFILES = [
+  { id: 'love:us', role: 'Us', defaultTitle: 'Us', placeholder: 'Our couple name (e.g. Us)...', fullWidth: true },
   { id: 'love:guy', role: 'The Guy', defaultTitle: 'The Guy', placeholder: 'His name...' },
-  { id: 'love:us', role: 'Us', defaultTitle: 'Us', placeholder: 'Our couple name (e.g. Us)...' },
   { id: 'love:girl', role: 'The Girl', defaultTitle: 'The Girl', placeholder: 'Her name...' },
 ];
 
@@ -2846,7 +2846,7 @@ function renderProfileView() {
     };
 
     const card = document.createElement('article');
-    card.className = 'card profile-card';
+    card.className = spec.fullWidth ? 'card profile-card profile-card-us' : 'card profile-card';
 
     const badge = document.createElement('span');
     badge.className = 'profile-role-badge';
