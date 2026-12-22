@@ -86,17 +86,18 @@
                 <span class="map-context-label">Time</span>
                 <input type="date" id="memory-date" class="map-context-input" />
               </label>
-              <label class="map-context-field">
+              <div id="place-field" class="map-context-field place-field">
                 <span class="map-context-label">Place</span>
+                <div id="place-chips" class="place-chips"></div>
                 <input
                   type="text"
                   id="memory-place"
                   class="map-context-input"
                   list="place-suggestions"
-                  placeholder="Where? (e.g. Kovan)"
+                  placeholder="Where? (drag node or type, Enter)"
                 />
                 <datalist id="place-suggestions"></datalist>
-              </label>
+              </div>
             </div>
             <div id="composer-map-canvas" class="composer-map-canvas">
               <svg id="composer-map-svg" class="composer-map-svg" aria-hidden="true"></svg>
