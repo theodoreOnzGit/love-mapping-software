@@ -2106,6 +2106,33 @@ addConnectorFormEl.addEventListener('submit', async (e) => {
   );
 });
 
+document.addEventListener('keydown', (e) => {
+  if (!e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== 'w') return;
+  const el = document.activeElement;
+  if (
+    !el ||
+    (el.tagName !== 'TEXTAREA' &&
+      !(el.tagName === 'INPUT' && (el.type === 'text' || el.type === 'search')))
+  ) {
+    return;
+  }
+  const start = el.selectionStart;
+  const end = el.selectionEnd;
+  if (typeof start !== 'number' || typeof end !== 'number') return;
+
+  e.preventDefault();
+  const val = el.value;
+  let cutFrom = start;
+  if (start === end) {
+    // Delete trailing whitespace then previous word (Vim/readline Ctrl-W)
+    while (cutFrom > 0 && /\s/.test(val[cutFrom - 1])) cutFrom -= 1;
+    while (cutFrom > 0 && !/\s/.test(val[cutFrom - 1])) cutFrom -= 1;
+  }
+  el.value = val.slice(0, cutFrom) + val.slice(end);
+  el.setSelectionRange(cutFrom, cutFrom);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 async function init() {
   memoryDateEl.value = todayIsoDate();
   await apiListNodes();
