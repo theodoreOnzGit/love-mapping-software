@@ -113,6 +113,138 @@ const promoteAllPlacesBtnEl = document.getElementById('promote-all-places-btn');
 const glossaryPlacesListEl = document.getElementById('glossary-places-list');
 const glossaryPanelCommonEl = document.getElementById('glossary-panel-common');
 const glossaryPanelConnectorsEl = document.getElementById('glossary-panel-connectors');
+const glossaryPanelModalitiesEl = document.getElementById('glossary-panel-modalities');
+const glossaryCountModalitiesEl = document.getElementById('glossary-count-modalities');
+const addModalityFormEl = document.getElementById('add-modality-form');
+const modalityPhraseInputEl = document.getElementById('modality-phrase-input');
+const modalityKindSelectEl = document.getElementById('modality-kind-select');
+const customModalitiesListEl = document.getElementById('custom-modalities-list');
+
+const STORAGE_MODALITIES_KEY = 'lovemap_custom_modalities_v1';
+const DEFAULT_MODALITIES = [
+  { phrase: 'going to', modality: 'want' },
+  { phrase: 'would like to', modality: 'want' },
+  { phrase: 'want to', modality: 'want' },
+  { phrase: 'planning to', modality: 'want' },
+  { phrase: "didn't", modality: 'negated' },
+  { phrase: 'never', modality: 'negated' },
+  { phrase: 'used to', modality: 'past' },
+  { phrase: 'maybe', modality: 'maybe' },
+  { phrase: 'might', modality: 'maybe' },
+];
+let customModalitiesCache = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_MODALITIES_KEY);
+    return raw ? JSON.parse(raw) : [...DEFAULT_MODALITIES];
+  } catch {
+    return [...DEFAULT_MODALITIES];
+  }
+})();
+
+function saveCustomModalities() {
+  try {
+    localStorage.setItem(STORAGE_MODALITIES_KEY, JSON.stringify(customModalitiesCache));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getModalityWordSet() {
+  const set = new Set();
+  for (const m of customModalitiesCache) {
+    const phrase = String(m.phrase || '').trim().toLowerCase();
+    if (!phrase) continue;
+    set.add(phrase);
+    for (const word of phrase.split(/[^a-z0-9']+/).filter(Boolean)) {
+      set.add(word);
+    }
+  }
+  return set;
+}
+
+function renderCustomModalitiesList() {
+  if (!customModalitiesListEl) return;
+  if (glossaryCountModalitiesEl) {
+    glossaryCountModalitiesEl.textContent = String(customModalitiesCache.length);
+  }
+  const q = refineFilterEl ? refineFilterEl.value.trim() : '';
+  const visible = customModalitiesCache.filter(
+    (m) => !q || fuzzyMatches(`${m.phrase} ${m.modality}`, q)
+  );
+  customModalitiesListEl.innerHTML = '';
+  if (visible.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = 'No modality phrases match your filter.';
+    customModalitiesListEl.appendChild(empty);
+    return;
+  }
+  for (const item of visible) {
+    const chip = document.createElement('span');
+    chip.className = 'alias-chip';
+
+    const labelBtn = document.createElement('button');
+    labelBtn.type = 'button';
+    labelBtn.className = 'alias-label-btn';
+    labelBtn.textContent = `${item.phrase} (${modalityLabel(item.modality)})`;
+    labelBtn.title = 'Click to rename modality phrase';
+    labelBtn.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'inline-edit-input';
+      input.value = item.phrase;
+      const commit = () => {
+        const next = input.value.trim().toLowerCase();
+        if (next && next !== item.phrase) {
+          item.phrase = next;
+          saveCustomModalities();
+          renderRefineList();
+          renderComposerMap();
+        }
+        renderCustomModalitiesList();
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        } else if (e.key === 'Escape') {
+          renderCustomModalitiesList();
+        }
+      });
+      input.addEventListener('blur', commit);
+      chip.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+
+    const { privBtn, stdBtn } = createPrivateAndStdButtons({
+      category: 'modality',
+      title: item.phrase,
+      summary: `Modality (${item.modality})`,
+      compact: true,
+      onChange: () => renderCustomModalitiesList(),
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'alias-remove-btn';
+    delBtn.textContent = '×';
+    delBtn.title = `Delete "${item.phrase}"`;
+    delBtn.addEventListener('click', () => {
+      customModalitiesCache = customModalitiesCache.filter(
+        (m) => m.phrase.toLowerCase() !== item.phrase.toLowerCase()
+      );
+      saveCustomModalities();
+      renderCustomModalitiesList();
+      renderRefineList();
+      renderComposerMap();
+      showToast(`Removed modality "${item.phrase}"`);
+    });
+
+    chip.append(labelBtn, privBtn, stdBtn, delBtn);
+    customModalitiesListEl.appendChild(chip);
+  }
+}
 const glossaryPanelPermanentEl = document.getElementById('glossary-panel-permanent');
 const refineFilterButtons = Array.from(document.querySelectorAll('.node-filter-pill'));
 const filterCountAllEl = document.getElementById('filter-count-all');
@@ -1424,10 +1556,12 @@ function setGlossaryTab(tab) {
   }
   if (glossaryPanelCommonEl) glossaryPanelCommonEl.hidden = tab !== 'common';
   if (glossaryPanelConnectorsEl) glossaryPanelConnectorsEl.hidden = tab !== 'connectors';
+  if (glossaryPanelModalitiesEl) glossaryPanelModalitiesEl.hidden = tab !== 'modalities';
   if (glossaryPanelPermanentEl) glossaryPanelPermanentEl.hidden = tab !== 'permanent';
   renderRefineList();
   renderAllCategoryLists();
   renderDictionaryLists();
+  renderCustomModalitiesList();
   renderStandardEdgesList();
 }
 
@@ -2580,13 +2714,19 @@ function renderRefineList() {
   const filter = refineFilterEl.value.trim();
   const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
   const connectorSet = getConnectorWordSet();
+  const modalitySet = getModalityWordSet();
   const placeSet = new Set(placesCache.map((p) => p.name.toLowerCase()));
   const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
     if (profileIds.has(node.id.toLowerCase())) return false;
     if (node.category && node.category !== 'unsorted') return false;
     const t = node.title.trim().toLowerCase();
-    return !commonSet.has(t) && !connectorSet.has(t) && !placeSet.has(t);
+    return (
+      !commonSet.has(t) &&
+      !connectorSet.has(t) &&
+      !modalitySet.has(t) &&
+      !placeSet.has(t)
+    );
   });
 
   const aliasCount = visibleNodesPool.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
@@ -3081,10 +3221,12 @@ function getDraftMapItems() {
   const items = [];
   const seenKeys = new Set();
   const connectorSet = getConnectorWordSet();
+  const modalitySet = getModalityWordSet();
 
   const addExisting = (node, source) => {
     if (!node || seenKeys.has(node.id)) return;
-    if (connectorSet.has(node.title.trim().toLowerCase())) return;
+    const lowerTitle = node.title.trim().toLowerCase();
+    if (connectorSet.has(lowerTitle) || modalitySet.has(lowerTitle)) return;
     seenKeys.add(node.id);
     items.push({
       key: node.id,
@@ -3349,7 +3491,17 @@ function edgePairKey(a, b) {
 
 function inferModalityFromBridge(bridgeText) {
   const lower = String(bridgeText || '').toLowerCase();
-  if (/\b(would like to|want to|wants to|wish to|hope to|plan to|planning to|love to)\b/.test(lower)) {
+  // 1. Check user's custom modality phrases / aliases first (longest phrase first)
+  const sortedMods = [...customModalitiesCache].sort(
+    (a, b) => (b.phrase?.length || 0) - (a.phrase?.length || 0)
+  );
+  for (const m of sortedMods) {
+    if (m.phrase && matchesWholePhrase(lower, m.phrase)) {
+      return m.modality || 'fact';
+    }
+  }
+  // 2. Built-in fallbacks
+  if (/\b(going to|would like to|want to|wants to|wish to|hope to|plan to|planning to|love to)\b/.test(lower)) {
     return 'want';
   }
   if (/\b(don't|doesn't|didn't|never|not|hate to|dislike)\b/.test(lower)) {
@@ -5307,6 +5459,29 @@ addConnectorFormEl.addEventListener('submit', async (e) => {
       : `"${phrase.toLowerCase()}" is already in predicates_en.toml`
   );
 });
+
+if (addModalityFormEl) {
+  addModalityFormEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const phrase = modalityPhraseInputEl.value.trim().toLowerCase();
+    const modality = modalityKindSelectEl?.value || 'want';
+    if (!phrase) return;
+    const exists = customModalitiesCache.some(
+      (m) => m.phrase.toLowerCase() === phrase
+    );
+    if (!exists) {
+      customModalitiesCache.push({ phrase, modality });
+      saveCustomModalities();
+      renderCustomModalitiesList();
+      renderRefineList();
+      renderComposerMap();
+      showToast(`Added modality "${phrase}" (${modalityLabel(modality)})`);
+    } else {
+      showToast(`"${phrase}" is already in Modalities`);
+    }
+    modalityPhraseInputEl.value = '';
+  });
+}
 
 document.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== 'w') return;
