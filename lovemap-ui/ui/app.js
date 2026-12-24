@@ -108,6 +108,7 @@ const addPlaceFormEl = document.getElementById('add-place-form');
 const glossaryPlaceInputEl = document.getElementById('glossary-place-input');
 const glossaryPlaceCategoryEl = document.getElementById('glossary-place-category');
 const placeCatButtons = Array.from(document.querySelectorAll('.place-cat-pill'));
+const promoteAllPlacesBtnEl = document.getElementById('promote-all-places-btn');
 const glossaryPlacesListEl = document.getElementById('glossary-places-list');
 const glossaryPanelCommonEl = document.getElementById('glossary-panel-common');
 const glossaryPanelConnectorsEl = document.getElementById('glossary-panel-connectors');
@@ -4135,6 +4136,26 @@ for (const cfg of NODE_CATEGORY_PANELS) {
       showToast(`Added "${val}" to ${cfg.label}`);
     }
     cfg.inputEl.value = '';
+  });
+}
+
+if (promoteAllPlacesBtnEl) {
+  promoteAllPlacesBtnEl.addEventListener('click', async () => {
+    if (placesCache.length === 0) return;
+    let added = 0;
+    for (const entry of placesCache) {
+      const ok = await apiPromoteToStandard(
+        'place',
+        entry.name,
+        `${PLACE_CATEGORY_LABELS[entry.category] || 'Place'}${entry.areas?.length ? ` (${entry.areas.join(', ')})` : ''}`
+      );
+      if (ok) added += 1;
+    }
+    showToast(
+      added > 0
+        ? `Saved ${added} place${added === 1 ? '' : 's'} to standard.toml`
+        : 'All places are already in standard.toml'
+    );
   });
 }
 
