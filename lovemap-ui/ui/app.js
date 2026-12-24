@@ -144,7 +144,7 @@ const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
 const EDGE_KINDS = ['relates_to', 'alias_of', 'caused_by', 'supported_by', 'solved_by'];
-const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe', 'belongs_to', 'owns'];
+const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe', 'belongs_to'];
 const BUILTIN_CONNECTOR_CUES = [
   'relates to',
   'caused by',
@@ -3032,11 +3032,8 @@ function inferModalityFromBridge(bridgeText) {
   if (/\b(might|maybe|probably|possibly)\b/.test(lower)) {
     return 'maybe';
   }
-  if (/(?:'s|’s)\b|\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of)\b/.test(lower)) {
+  if (/(?:'s|’s)\b|\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of|owns?|possess(?:es)?)\b/.test(lower)) {
     return 'belongs_to';
-  }
-  if (/\b(owns?|possess(?:es)?)\b/.test(lower)) {
-    return 'owns';
   }
   return 'fact';
 }
@@ -3639,10 +3636,33 @@ function renderComposerMap() {
       renderComposerMap();
     });
 
+    const flipBtn = document.createElement('button');
+    flipBtn.type = 'button';
+    flipBtn.className = 'map-edge-custom-btn';
+    flipBtn.textContent = '⇄';
+    flipBtn.title = 'Flip direction (forward ↔ backward)';
+    flipBtn.addEventListener('click', () => {
+      if (edge.confirmed) {
+        const target = pendingEdges[edge.confirmedIdx];
+        const tmp = target.from;
+        target.from = target.to;
+        target.to = tmp;
+      } else {
+        pendingEdges.push({
+          from: edge.to,
+          to: edge.from,
+          kind: edge.kind,
+          modality: edge.modality || 'fact',
+          note: edge.note || null,
+        });
+      }
+      renderComposerMap();
+    });
+
     const toSpan = document.createElement('span');
     toSpan.textContent = labelByKey.get(edge.to) || edge.to;
 
-    pill.append(fromSpan, modSelect, select, toSpan);
+    pill.append(fromSpan, modSelect, select, toSpan, flipBtn);
 
     if (!edge.confirmed) {
       const confirmBtn = document.createElement('button');
