@@ -2201,7 +2201,7 @@ function renderFeed(posts) {
       cancelEditBtnEl.hidden = false;
 
       postTextEl.value = post.text || '';
-      memoryDateEl.value = post.date_label || todayIsoDate();
+      memoryDateEl.value = extractPrimaryEventDate(post.date_label);
       selectedPlaces = post.place_label
         ? post.place_label.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
         : [];
@@ -3312,6 +3312,32 @@ function drawComposerMapEdges(allEdges) {
     }
     composerMapSvgEl.appendChild(line);
   }
+}
+
+function nowTimestampLabel() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}
+
+function formatPostDateLabel(eventDate, pinnedDatesMap, isEdit) {
+  const eventParts = [];
+  if (eventDate) eventParts.push(eventDate);
+  for (const val of Object.values(pinnedDatesMap || {})) {
+    if (val && !eventParts.includes(val)) eventParts.push(val);
+  }
+  const eventStr = eventParts.length > 0 ? `Event: ${eventParts.join(', ')}` : null;
+  const stampStr = `${isEdit ? 'Edited' : 'Posted'}: ${nowTimestampLabel()}`;
+  return [eventStr, stampStr].filter(Boolean).join(' · ');
+}
+
+function extractPrimaryEventDate(dateLabel) {
+  const m = String(dateLabel || '').match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  return m ? m[1] : todayIsoDate();
 }
 
 function todayIsoDate() {
@@ -4610,7 +4636,7 @@ postBtnEl.addEventListener('click', async () => {
     id: postId,
     text,
     media: Array.from(mediaInputEl.files || []).map((f) => f.name),
-    date_label: memoryDateEl.value || todayIsoDate(),
+    date_label: formatPostDateLabel(memoryDateEl.value || todayIsoDate(), pinnedNodeDates, isEditing),
     place_label: placeLabel,
     visibility: visibilityEl.checked ? 'public' : 'private',
     linked_nodes: [...attachedNodes],
