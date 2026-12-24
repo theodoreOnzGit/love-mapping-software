@@ -71,6 +71,13 @@ enum BackendRequest {
         node: Node,
         reply: Sender<bool>,
     },
+    ListStandardNodeIds {
+        reply: Sender<Vec<String>>,
+    },
+    RemoveNodeFromStandard {
+        node_id: String,
+        reply: Sender<bool>,
+    },
     ListStandardEdges {
         reply: Sender<Vec<Edge>>,
     },
@@ -189,6 +196,13 @@ pub enum ClientCommand {
     },
     PromoteNodeToStandard {
         node: Node,
+        reply: Sender<bool>,
+    },
+    ListStandardNodeIds {
+        reply: Sender<Vec<String>>,
+    },
+    RemoveNodeFromStandard {
+        node_id: String,
         reply: Sender<bool>,
     },
     ListStandardEdges {
@@ -410,6 +424,30 @@ impl ClientHandle {
         if self
             .tx
             .send(ClientCommand::PromoteNodeToStandard { node, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn list_standard_node_ids(&self) -> Vec<String> {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::ListStandardNodeIds { reply })
+            .is_err()
+        {
+            return Vec::new();
+        }
+        rx.recv().unwrap_or_default()
+    }
+
+    pub fn remove_node_from_standard(&self, node_id: String) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::RemoveNodeFromStandard { node_id, reply })
             .is_err()
         {
             return false;
@@ -939,6 +977,29 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 };
                 let _ = reply.send(added);
             }
+            BackendRequest::ListStandardNodeIds { reply } => {
+                let ids = sibling_pack_file(pack_path.as_deref(), "standard.toml")
+                    .and_then(|p| load_pack_from_file(&p))
+                    .map(|p| p.nodes.into_iter().map(|n| n.id).collect())
+                    .unwrap_or_default();
+                let _ = reply.send(ids);
+            }
+            BackendRequest::RemoveNodeFromStandard { node_id, reply } => {
+                let mut removed = false;
+                if let Some(std_path) = sibling_pack_file(pack_path.as_deref(), "standard.toml")
+                    && let Some(mut std_pack) = load_pack_from_file(&std_path)
+                {
+                    let before = std_pack.nodes.len();
+                    std_pack
+                        .nodes
+                        .retain(|n| !n.id.eq_ignore_ascii_case(&node_id));
+                    if std_pack.nodes.len() != before {
+                        persist_pack_if_configured(&std_pack, Some(&std_path));
+                        removed = true;
+                    }
+                }
+                let _ = reply.send(removed);
+            }
             BackendRequest::UpdateNode {
                 node_id,
                 title,
@@ -1441,6 +1502,12 @@ fn run_worker_loop(
             }
             ClientCommand::PromoteNodeToStandard { node, reply } => {
                 let _ = backend.send(BackendRequest::PromoteNodeToStandard { node, reply });
+            }
+            ClientCommand::ListStandardNodeIds { reply } => {
+                let _ = backend.send(BackendRequest::ListStandardNodeIds { reply });
+            }
+            ClientCommand::RemoveNodeFromStandard { node_id, reply } => {
+                let _ = backend.send(BackendRequest::RemoveNodeFromStandard { node_id, reply });
             }
             ClientCommand::ListStandardEdges { reply } => {
                 let _ = backend.send(BackendRequest::ListStandardEdges { reply });

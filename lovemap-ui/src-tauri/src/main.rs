@@ -65,6 +65,16 @@ fn promote_node_to_standard(state: State<'_, AppState>, node: Node) -> bool {
 }
 
 #[tauri::command]
+fn list_standard_node_ids(state: State<'_, AppState>) -> Vec<String> {
+    state.client.list_standard_node_ids()
+}
+
+#[tauri::command]
+fn remove_node_from_standard(state: State<'_, AppState>, node_id: String) -> bool {
+    state.client.remove_node_from_standard(node_id)
+}
+
+#[tauri::command]
 fn list_standard_edges(state: State<'_, AppState>) -> Vec<Edge> {
     state.client.list_standard_edges()
 }
@@ -377,6 +387,8 @@ fn main() {
             remove_edge,
             promote_edges_to_standard,
             promote_node_to_standard,
+            list_standard_node_ids,
+            remove_node_from_standard,
             list_standard_edges,
             update_standard_edge,
             remove_standard_edge,
