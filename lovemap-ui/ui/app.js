@@ -185,6 +185,7 @@ let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
 let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let selectedPlaces = []; // Gmail/Outlook-style place chips
+let pinnedNodeDates = {}; // { [mapKey]: string } (optional specific day/week/month/year)
 let draggedMapKey = null;
 let activeGlossaryTab = 'nodes'; // 'nodes' | 'common' | 'connectors' | 'permanent'
 let refineFilterMode = 'all'; // 'all' | 'no-aliases' | 'unused'
@@ -2008,6 +2009,7 @@ function exitEditMode() {
   pendingEdges = [];
   dismissedProposedEdges = new Set();
   pendingAliasMerges = [];
+  pinnedNodeDates = {};
   renderAttached();
   renderPostHighlights();
   renderComposerMap();
@@ -2878,6 +2880,94 @@ function openAliasContextMenu(x, y, sourceItem) {
     }
   }
 
+  // Optional: Pin to specific Day / Week / Month / Year (great for relative time words)
+  const timeTitle = document.createElement('div');
+  timeTitle.className = 'node-context-title';
+  timeTitle.style.marginTop = '0.35rem';
+  timeTitle.textContent = 'Pin to date / period (optional)';
+  menu.appendChild(timeTitle);
+
+  const timeControls = document.createElement('div');
+  timeControls.style.display = 'flex';
+  timeControls.style.flexDirection = 'column';
+  timeControls.style.gap = '0.3rem';
+  timeControls.style.padding = '0.25rem 0.35rem';
+
+  const granSelect = document.createElement('select');
+  granSelect.className = 'connector-select';
+  for (const [val, label] of [
+    ['day', 'Day (YYYY-MM-DD)'],
+    ['week', 'Week (YYYY-Www)'],
+    ['month', 'Month (YYYY-MM)'],
+    ['year', 'Year (YYYY)'],
+  ]) {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = label;
+    granSelect.appendChild(opt);
+  }
+
+  const pickerWrap = document.createElement('div');
+  const buildPicker = (gran) => {
+    pickerWrap.innerHTML = '';
+    const inp = document.createElement('input');
+    inp.className = 'add-alias-input';
+    inp.style.width = '100%';
+    if (gran === 'day') {
+      inp.type = 'date';
+      inp.value = memoryDateEl.value || todayIsoDate();
+    } else if (gran === 'week') {
+      inp.type = 'week';
+    } else if (gran === 'month') {
+      inp.type = 'month';
+      inp.value = (memoryDateEl.value || todayIsoDate()).slice(0, 7);
+    } else {
+      inp.type = 'number';
+      inp.min = '1900';
+      inp.max = '2100';
+      inp.value = (memoryDateEl.value || todayIsoDate()).slice(0, 4);
+      inp.placeholder = 'YYYY';
+    }
+    pickerWrap.appendChild(inp);
+    return inp;
+  };
+
+  let activePicker = buildPicker('day');
+  granSelect.addEventListener('change', () => {
+    activePicker = buildPicker(granSelect.value);
+  });
+
+  const pinRow = document.createElement('div');
+  pinRow.style.display = 'flex';
+  pinRow.style.gap = '0.3rem';
+
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = 'primary-btn small-btn';
+  pinBtn.textContent = 'Pin';
+  pinBtn.addEventListener('click', () => {
+    const val = String(activePicker.value || '').trim();
+    if (!val) return;
+    pinnedNodeDates[sourceItem.key] = val;
+    closeNodeContextMenu();
+    renderComposerMap();
+    showToast(`Pinned "${sourceItem.label}" → ${val}`);
+  });
+
+  const clearPinBtn = document.createElement('button');
+  clearPinBtn.type = 'button';
+  clearPinBtn.className = 'secondary-btn small-btn';
+  clearPinBtn.textContent = 'Clear';
+  clearPinBtn.addEventListener('click', () => {
+    delete pinnedNodeDates[sourceItem.key];
+    closeNodeContextMenu();
+    renderComposerMap();
+  });
+
+  pinRow.append(pinBtn, clearPinBtn);
+  timeControls.append(granSelect, pickerWrap, pinRow);
+  menu.appendChild(timeControls);
+
   document.body.appendChild(menu);
   activeContextMenuEl = menu;
 }
@@ -3232,7 +3322,12 @@ function renderComposerMap() {
 
     const sub = document.createElement('span');
     sub.className = 'map-node-sub';
-    sub.textContent = item.isHashtag ? 'new node' : item.source;
+    const pinned = pinnedNodeDates[item.key];
+    sub.textContent = pinned
+      ? `${item.isHashtag ? 'new node' : item.source} · ${pinned}`
+      : item.isHashtag
+        ? 'new node'
+        : item.source;
     el.appendChild(sub);
 
     // Show any #hashtags merged into this node as pending aliases (local vs global)
@@ -4314,6 +4409,7 @@ postBtnEl.addEventListener('click', async () => {
   pendingEdges = [];
   dismissedProposedEdges = new Set();
   pendingAliasMerges = [];
+  pinnedNodeDates = {};
   pendingLearn = null;
   renderLearnPrompt();
   renderAttached();
