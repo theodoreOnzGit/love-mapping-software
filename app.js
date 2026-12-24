@@ -2566,7 +2566,15 @@ function showCollisionHint(feedbackEl, owner, targetNode, term, onMove) {
 function renderRefineList() {
   const filter = refineFilterEl.value.trim();
   const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
-  const connectorSet = new Set(customConnectorsCache.map((c) => c.phrase.toLowerCase()));
+  const connectorSet = new Set();
+  for (const c of customConnectorsCache) {
+    const phrase = String(c.phrase || '').trim().toLowerCase();
+    if (!phrase) continue;
+    connectorSet.add(phrase);
+    for (const word of phrase.split(/[^a-z0-9']+/).filter(Boolean)) {
+      connectorSet.add(word);
+    }
+  }
   const placeSet = new Set(placesCache.map((p) => p.name.toLowerCase()));
   const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
