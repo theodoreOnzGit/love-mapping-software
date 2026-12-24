@@ -3067,9 +3067,14 @@ function openAliasContextMenu(x, y, sourceItem) {
   pinRow.append(pinBtn, clearPinBtn);
   timeControls.append(granSelect, pickerWrap, pinRow);
 
-  // Put date/period pin BEFORE the "also known as" autofill list
-  menu.prepend(timeControls);
-  menu.prepend(timeTitle);
+  // Only show date/period pin controls for relative time nodes (yesterday, tomorrow, etc.)
+  const isTimeNode =
+    Boolean(resolveRelativeTimeHint(sourceItem.label, memoryDateEl.value || todayIsoDate())) ||
+    Boolean(pinnedNodeDates[sourceItem.key]);
+  if (isTimeNode) {
+    menu.prepend(timeControls);
+    menu.prepend(timeTitle);
+  }
 
   document.body.appendChild(menu);
   activeContextMenuEl = menu;
