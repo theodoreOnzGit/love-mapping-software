@@ -922,10 +922,13 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
             BackendRequest::AddNode { node, reply } => {
                 let id_trimmed = node.id.trim();
                 let title_trimmed = node.title.trim();
-                let exists = pack
-                    .nodes
-                    .iter()
-                    .any(|n| n.id.eq_ignore_ascii_case(id_trimmed));
+                let exists = pack.nodes.iter().any(|n| {
+                    n.id.eq_ignore_ascii_case(id_trimmed)
+                        || n.title.eq_ignore_ascii_case(title_trimmed)
+                        || n.aliases
+                            .iter()
+                            .any(|a| a.eq_ignore_ascii_case(title_trimmed))
+                });
                 let added = if id_trimmed.is_empty() || title_trimmed.is_empty() || exists {
                     false
                 } else {
