@@ -67,12 +67,33 @@ pub enum NodeCategory {
     Time,
     CommonWord,
     Connector,
+    Compound,
 }
 
 impl NodeCategory {
     pub const fn is_unsorted(&self) -> bool {
         matches!(self, Self::Unsorted)
     }
+}
+
+/// How two constituent nodes are joined into a compound noun (e.g. "Elishah's home").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompoundKind {
+    /// Possessive / ownership join (`belongs_to`), e.g. `Elishah` + `home` -> `"Elishah's home"`.
+    #[default]
+    Possessive,
+}
+
+/// Structural provenance of a compound node formed by joining two nodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Compound {
+    /// Owner / qualifier node ID (e.g. `"elishah"`).
+    pub owner: String,
+    /// Owned / head noun node ID (e.g. `"home"`).
+    pub member: String,
+    #[serde(default)]
+    pub kind: CompoundKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +107,8 @@ pub struct Node {
     #[serde(default, skip_serializing_if = "NodeCategory::is_unsorted")]
     pub category: NodeCategory,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compound: Option<Compound>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     picture: Option<PictureMetadata>,
 }
 
@@ -97,8 +120,35 @@ impl Node {
             aliases,
             summary,
             category: NodeCategory::Unsorted,
+            compound: None,
             picture: None,
         }
+    }
+
+    pub fn new_compound(
+        id: String,
+        title: String,
+        owner: String,
+        member: String,
+        kind: CompoundKind,
+    ) -> Self {
+        Self {
+            id,
+            title,
+            aliases: Vec::new(),
+            summary: String::new(),
+            category: NodeCategory::Compound,
+            compound: Some(Compound {
+                owner,
+                member,
+                kind,
+            }),
+            picture: None,
+        }
+    }
+
+    pub fn is_compound(&self) -> bool {
+        self.compound.is_some() || matches!(self.category, NodeCategory::Compound)
     }
 
     pub fn has_picture(&self) -> bool {
@@ -169,6 +219,7 @@ impl Default for Node {
             aliases: Vec::new(),
             summary: String::new(),
             category: NodeCategory::Unsorted,
+            compound: None,
             picture: None,
         }
     }
@@ -411,5 +462,22 @@ mod tests {
         assert!(pack.remove_alias("love:kovan", "mrt"));
         assert!(!pack.remove_alias("love:kovan", "mrt"));
         assert_eq!(pack.nodes[0].aliases, vec!["Heartland Mall".to_string()]);
+    }
+
+    #[test]
+    fn compound_node_preserves_owner_and_member() {
+        let node = Node::new_compound(
+            "elishahs-home".to_string(),
+            "Elishah's home".to_string(),
+            "elishah".to_string(),
+            "home".to_string(),
+            CompoundKind::Possessive,
+        );
+        assert!(node.is_compound());
+        assert_eq!(node.category, NodeCategory::Compound);
+        let compound = node.compound.as_ref().expect("compound metadata");
+        assert_eq!(compound.owner, "elishah");
+        assert_eq!(compound.member, "home");
+        assert_eq!(compound.kind, CompoundKind::Possessive);
     }
 }

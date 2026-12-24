@@ -4895,15 +4895,27 @@ postBtnEl.addEventListener('click', async () => {
       }
       continue;
     }
-    // Materialize any compound node (e.g. "Elishah's home") into a real node before saving the edge
+    // Materialize any compound node (e.g. "Elishah's home") into a typed Compound node before saving the edge
     let resolvedFrom = edge.from;
     let resolvedTo = edge.to;
     for (const key of [resolvedFrom, resolvedTo]) {
       if (String(key).startsWith('compound:')) {
         const label = compoundNodeLabels.get(key) || key.replace(/^compound:/, '').replace(/::/g, "'s ");
+        const [owner, member] = String(key).replace(/^compound:/, '').split('::');
         const slug = slugify(label);
         if (slug && !nodeById(slug)) {
-          await apiAddNode({ id: slug, title: label, aliases: [], summary: 'Compound noun', category: 'unsorted' });
+          await apiAddNode({
+            id: slug,
+            title: label,
+            aliases: [],
+            summary: 'Compound noun',
+            category: 'compound',
+            compound: {
+              owner: owner || '',
+              member: member || '',
+              kind: 'possessive',
+            },
+          });
         }
         if (resolvedFrom === key) resolvedFrom = slug || label;
         if (resolvedTo === key) resolvedTo = slug || label;

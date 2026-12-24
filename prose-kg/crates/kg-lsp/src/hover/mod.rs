@@ -236,6 +236,7 @@ fn edge_phase(kind: EdgeKind) -> &'static str {
         | EdgeKind::PlaysRole
         | EdgeKind::HasProperty
         | EdgeKind::AliasOf
+        | EdgeKind::BelongsTo
         | EdgeKind::RelatesTo => "Stage",
         EdgeKind::CausedBy
         | EdgeKind::HasRisk
