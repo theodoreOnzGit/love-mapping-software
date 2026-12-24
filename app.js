@@ -144,7 +144,7 @@ const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
 const EDGE_KINDS = ['relates_to', 'alias_of', 'caused_by', 'supported_by', 'solved_by'];
-const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe'];
+const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe', 'belongs_to'];
 const BUILTIN_CONNECTOR_CUES = [
   'relates to',
   'caused by',
@@ -2909,11 +2909,15 @@ function inferModalityFromBridge(bridgeText) {
   if (/\b(might|maybe|probably|possibly)\b/.test(lower)) {
     return 'maybe';
   }
+  if (/\b(belongs to|belong to|owned by|part of)\b/.test(lower)) {
+    return 'belongs_to';
+  }
   return 'fact';
 }
 
 function modalityLabel(m) {
   if (m === 'negated') return 'not';
+  if (m === 'belongs_to') return 'belongs to';
   return m || 'fact';
 }
 
