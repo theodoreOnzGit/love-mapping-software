@@ -79,7 +79,12 @@ const feedEl = document.getElementById('feed');
 const refineFilterEl = document.getElementById('refine-filter');
 const glossaryTabButtons = Array.from(document.querySelectorAll('.glossary-tab'));
 const glossaryCountNodesEl = document.getElementById('glossary-count-nodes');
-const glossaryCountFoodEl = document.getElementById('glossary-count-food');
+const NODE_CATEGORY_PANELS = [
+  { key: 'food', label: 'Food', panelEl: document.getElementById('glossary-panel-food'), formEl: document.getElementById('add-food-form'), inputEl: document.getElementById('glossary-food-input'), listEl: document.getElementById('glossary-food-list'), countEl: document.getElementById('glossary-count-food') },
+  { key: 'movie', label: 'Movies', panelEl: document.getElementById('glossary-panel-movie'), formEl: document.getElementById('add-movie-form'), inputEl: document.getElementById('glossary-movie-input'), listEl: document.getElementById('glossary-movie-list'), countEl: document.getElementById('glossary-count-movie') },
+  { key: 'game', label: 'Games', panelEl: document.getElementById('glossary-panel-game'), formEl: document.getElementById('add-game-form'), inputEl: document.getElementById('glossary-game-input'), listEl: document.getElementById('glossary-game-list'), countEl: document.getElementById('glossary-count-game') },
+  { key: 'hobby', label: 'Hobbies', panelEl: document.getElementById('glossary-panel-hobby'), formEl: document.getElementById('add-hobby-form'), inputEl: document.getElementById('glossary-hobby-input'), listEl: document.getElementById('glossary-hobby-list'), countEl: document.getElementById('glossary-count-hobby') },
+];
 const glossaryCountPlacesEl = document.getElementById('glossary-count-places');
 const glossaryCountCommonEl = document.getElementById('glossary-count-common');
 const glossaryCountConnectorsEl = document.getElementById('glossary-count-connectors');
@@ -882,84 +887,88 @@ function saveFood() {
   } catch {}
 }
 
-function renderFoodList() {
-  if (!glossaryFoodListEl) return;
-  const foodNodes = nodesCache.filter((n) => n.category === 'food');
-  if (glossaryCountFoodEl) {
-    glossaryCountFoodEl.textContent = String(foodNodes.length);
-  }
+function renderAllCategoryLists() {
   const q = refineFilterEl.value.trim();
-  const visible = foodNodes.filter((n) => fuzzyMatches(n.title, q));
-  glossaryFoodListEl.innerHTML = '';
-  if (visible.length === 0) {
-    const empty = document.createElement('span');
-    empty.className = 'muted';
-    empty.textContent =
-      foodNodes.length === 0
-        ? 'No food items yet — add dishes, snacks, or drinks above.'
-        : 'No food items match your search.';
-    glossaryFoodListEl.appendChild(empty);
-    return;
-  }
+  for (const cfg of NODE_CATEGORY_PANELS) {
+    if (!cfg.listEl) continue;
+    const catNodes = nodesCache.filter((n) => n.category === cfg.key);
+    if (cfg.countEl) cfg.countEl.textContent = String(catNodes.length);
+    const visible = catNodes.filter((n) => fuzzyMatches(n.title, q));
+    cfg.listEl.innerHTML = '';
+    if (visible.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'muted';
+      empty.textContent =
+        catNodes.length === 0
+          ? `No ${cfg.label.toLowerCase()} yet — add one above.`
+          : `No ${cfg.label.toLowerCase()} match your search.`;
+      cfg.listEl.appendChild(empty);
+      continue;
+    }
 
-  for (const node of visible) {
-    const chip = document.createElement('span');
-    chip.className = 'alias-chip';
+    for (const node of visible) {
+      const chip = document.createElement('span');
+      chip.className = 'alias-chip';
 
-    const labelBtn = document.createElement('button');
-    labelBtn.type = 'button';
-    labelBtn.className = 'alias-label-btn';
-    labelBtn.title = 'Click to edit food item';
-    labelBtn.textContent = node.title;
-    labelBtn.addEventListener('click', () => {
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'alias-edit-input';
-      input.value = node.title;
-      const commit = async () => {
-        const next = input.value.trim();
-        if (next && next !== node.title) {
-          await apiUpdateNode(node.id, next, node.summary || '');
-          showToast(`Updated food "${node.title}" → "${next}"`);
-        } else {
-          renderFoodList();
-        }
-      };
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        else if (e.key === 'Escape') renderFoodList();
+      const labelBtn = document.createElement('button');
+      labelBtn.type = 'button';
+      labelBtn.className = 'alias-label-btn';
+      labelBtn.title = `Click to edit ${cfg.label.toLowerCase()} item`;
+      labelBtn.textContent = node.title;
+      labelBtn.addEventListener('click', () => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'alias-edit-input';
+        input.value = node.title;
+        const commit = async () => {
+          const next = input.value.trim();
+          if (next && next !== node.title) {
+            await apiUpdateNode(node.id, next, node.summary || '');
+            showToast(`Updated "${node.title}" → "${next}"`);
+          } else {
+            renderAllCategoryLists();
+          }
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commit(); }
+          else if (e.key === 'Escape') renderAllCategoryLists();
+        });
+        input.addEventListener('blur', commit);
+        chip.replaceWith(input);
+        input.focus();
+        input.select();
       });
-      input.addEventListener('blur', commit);
-      chip.replaceWith(input);
-      input.focus();
-      input.select();
-    });
 
-    const stdBtn = document.createElement('button');
-    stdBtn.type = 'button';
-    stdBtn.className = 'map-edge-custom-btn';
-    stdBtn.textContent = '★';
-    stdBtn.title = `Save "${node.title}" to standard glossary (standard.toml)`;
-    stdBtn.addEventListener('click', async () => {
-      const ok = await apiPromoteToStandard('food', node.title, 'Food');
-      showToast(
-        ok ? `Saved "${node.title}" to standard.toml` : `"${node.title}" is already in standard.toml`
-      );
-    });
+      const stdBtn = document.createElement('button');
+      stdBtn.type = 'button';
+      stdBtn.className = 'map-edge-custom-btn';
+      stdBtn.textContent = '★';
+      stdBtn.title = `Save "${node.title}" to standard glossary (standard.toml)`;
+      stdBtn.addEventListener('click', async () => {
+        const ok = await apiPromoteToStandard(cfg.key, node.title, cfg.label);
+        showToast(
+          ok ? `Saved "${node.title}" to standard.toml` : `"${node.title}" is already in standard.toml`
+        );
+      });
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'alias-remove-btn';
-    delBtn.textContent = '×';
-    delBtn.title = `Return "${node.title}" to unsorted Glossary`;
-    delBtn.addEventListener('click', async () => {
-      await apiSetNodeCategory(node.id, 'unsorted');
-      showToast(`Returned "${node.title}" to unsorted Glossary`);
-    });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'alias-remove-btn';
+      delBtn.textContent = '×';
+      delBtn.title = `Return "${node.title}" to unsorted Glossary`;
+      delBtn.addEventListener('click', async () => {
+        await apiSetNodeCategory(node.id, 'unsorted');
+        showToast(`Returned "${node.title}" to unsorted Glossary`);
+      });
 
-    chip.append(labelBtn, stdBtn, delBtn);
-    glossaryFoodListEl.appendChild(chip);
+      chip.append(labelBtn, stdBtn, delBtn);
+      cfg.listEl.appendChild(chip);
+    }
   }
+}
+
+function renderFoodList() {
+  renderAllCategoryLists();
 }
 
 function setGlossaryTab(tab) {
@@ -969,12 +978,14 @@ function setGlossaryTab(tab) {
   }
   if (nodesSubfiltersEl) nodesSubfiltersEl.hidden = tab !== 'nodes';
   if (refineNodeListEl) refineNodeListEl.hidden = tab !== 'nodes';
-  if (glossaryPanelFoodEl) glossaryPanelFoodEl.hidden = tab !== 'food';
+  for (const cfg of NODE_CATEGORY_PANELS) {
+    if (cfg.panelEl) cfg.panelEl.hidden = tab !== cfg.key;
+  }
   if (glossaryPanelCommonEl) glossaryPanelCommonEl.hidden = tab !== 'common';
   if (glossaryPanelConnectorsEl) glossaryPanelConnectorsEl.hidden = tab !== 'connectors';
   if (glossaryPanelPermanentEl) glossaryPanelPermanentEl.hidden = tab !== 'permanent';
   renderRefineList();
-  renderFoodList();
+  renderAllCategoryLists();
   renderDictionaryLists();
   renderStandardEdgesList();
 }
@@ -3678,23 +3689,24 @@ refineFilterEl.addEventListener('input', () => {
   renderStandardEdgesList();
 });
 
-if (addFoodFormEl) {
-  addFoodFormEl.addEventListener('submit', async (e) => {
+for (const cfg of NODE_CATEGORY_PANELS) {
+  if (!cfg.formEl || !cfg.inputEl) continue;
+  cfg.formEl.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const val = glossaryFoodInputEl.value.trim();
+    const val = cfg.inputEl.value.trim();
     if (!val) return;
     const existing = nodesCache.find((n) => n.title.toLowerCase() === val.toLowerCase());
     if (existing) {
-      await apiSetNodeCategory(existing.id, 'food');
-      showToast(`Moved "${existing.title}" to Food`);
+      await apiSetNodeCategory(existing.id, cfg.key);
+      showToast(`Moved "${existing.title}" to ${cfg.label}`);
     } else {
       const candidate = buildNodeFromHashtag(val);
       candidate.title = val;
-      candidate.category = 'food';
+      candidate.category = cfg.key;
       await apiAddNode(candidate);
-      showToast(`Added "${val}" to Food`);
+      showToast(`Added "${val}" to ${cfg.label}`);
     }
-    glossaryFoodInputEl.value = '';
+    cfg.inputEl.value = '';
   });
 }
 
