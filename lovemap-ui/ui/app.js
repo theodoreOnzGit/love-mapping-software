@@ -4987,15 +4987,16 @@ postBtnEl.addEventListener('click', async () => {
     const ok = await apiAddEdge(edgeObj);
     if (ok) {
       savedEdges += 1;
-      savedUserEdges.push(edgeObj);
     }
+    savedUserEdges.push(edgeObj);
   }
 
   const isEditing = Boolean(editingPostId);
   const postId = isEditing ? editingPostId : `post-${Date.now()}`;
-  if (savedUserEdges.length > 0) {
+  if (savedUserEdges.length > 0 || isEditing) {
     postEdgesById[postId] = savedUserEdges;
   }
+  proposedEdgeEdits.clear();
   if (localAliasesForPost.length > 0) {
     postLocalAliasesById[postId] = localAliasesForPost;
   }
