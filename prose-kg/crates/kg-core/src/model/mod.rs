@@ -64,6 +64,7 @@ pub enum NodeCategory {
     Movie,
     Game,
     Hobby,
+    Time,
     CommonWord,
     Connector,
 }

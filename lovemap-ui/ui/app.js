@@ -93,6 +93,7 @@ const NODE_CATEGORY_PANELS = [
   { key: 'movie', label: 'Movies', panelEl: document.getElementById('glossary-panel-movie'), formEl: document.getElementById('add-movie-form'), inputEl: document.getElementById('glossary-movie-input'), listEl: document.getElementById('glossary-movie-list'), countEl: document.getElementById('glossary-count-movie') },
   { key: 'game', label: 'Games', panelEl: document.getElementById('glossary-panel-game'), formEl: document.getElementById('add-game-form'), inputEl: document.getElementById('glossary-game-input'), listEl: document.getElementById('glossary-game-list'), countEl: document.getElementById('glossary-count-game') },
   { key: 'hobby', label: 'Hobbies', panelEl: document.getElementById('glossary-panel-hobby'), formEl: document.getElementById('add-hobby-form'), inputEl: document.getElementById('glossary-hobby-input'), listEl: document.getElementById('glossary-hobby-list'), countEl: document.getElementById('glossary-count-hobby') },
+  { key: 'time', label: 'Time', panelEl: document.getElementById('glossary-panel-time'), formEl: document.getElementById('add-time-form'), inputEl: document.getElementById('glossary-time-input'), listEl: document.getElementById('glossary-time-list'), countEl: document.getElementById('glossary-count-time') },
 ];
 const glossaryCountPlacesEl = document.getElementById('glossary-count-places');
 const glossaryCountCommonEl = document.getElementById('glossary-count-common');
@@ -3067,8 +3068,10 @@ function openAliasContextMenu(x, y, sourceItem) {
   pinRow.append(pinBtn, clearPinBtn);
   timeControls.append(granSelect, pickerWrap, pinRow);
 
-  // Only show date/period pin controls for relative time nodes (yesterday, tomorrow, etc.)
+  // Only show date/period pin controls for Time-category or relative time nodes
+  const existingNode = nodeById(sourceItem.key);
   const isTimeNode =
+    existingNode?.category === 'time' ||
     Boolean(resolveRelativeTimeHint(sourceItem.label, memoryDateEl.value || todayIsoDate())) ||
     Boolean(pinnedNodeDates[sourceItem.key]);
   if (isTimeNode) {
@@ -3487,12 +3490,16 @@ function renderComposerMap() {
     sub.className = 'map-node-sub';
     const pinned = pinnedNodeDates[item.key];
     const relHint = resolveRelativeTimeHint(item.label, memoryDateEl.value || todayIsoDate());
+    const isCustomTimeNode = nodeById(item.key)?.category === 'time';
     if (pinned) {
       sub.textContent = `📅 ${pinned}`;
       el.title = `Pinned to ${pinned} · Right-click to change Day/Week/Month/Year`;
     } else if (relHint) {
       sub.textContent = relHint;
       el.title = `${relHint} · Right-click to pin Day/Week/Month/Year`;
+    } else if (isCustomTimeNode) {
+      sub.textContent = '📅 time';
+      el.title = 'Right-click to pin Day/Week/Month/Year';
     } else {
       sub.textContent = item.isHashtag ? 'new node' : item.source;
     }
