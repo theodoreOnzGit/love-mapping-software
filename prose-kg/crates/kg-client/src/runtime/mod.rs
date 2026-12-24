@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use kg_core::matcher::SymbolTable;
-use kg_core::model::{Edge, EdgeKind, Node, Pack};
+use kg_core::model::{Edge, EdgeKind, Node, NodeCategory, Pack};
 use kg_core::pack::{parse_pack_toml, serialize_pack_toml};
 use kg_core::validate::{ValidationError, validate_pack};
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,11 @@ enum BackendRequest {
     },
     RemoveNode {
         node_id: String,
+        reply: Sender<bool>,
+    },
+    SetNodeCategory {
+        node_id: String,
+        category: NodeCategory,
         reply: Sender<bool>,
     },
     AddEdge {
@@ -163,6 +168,11 @@ pub enum ClientCommand {
     },
     RemoveNode {
         node_id: String,
+        reply: Sender<bool>,
+    },
+    SetNodeCategory {
+        node_id: String,
+        category: NodeCategory,
         reply: Sender<bool>,
     },
     AddEdge {
@@ -340,6 +350,22 @@ impl ClientHandle {
         if self
             .tx
             .send(ClientCommand::RemoveNode { node_id, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    pub fn set_node_category(&self, node_id: String, category: NodeCategory) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::SetNodeCategory {
+                node_id,
+                category,
+                reply,
+            })
             .is_err()
         {
             return false;
@@ -947,6 +973,24 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 }
                 let _ = reply.send(removed);
             }
+            BackendRequest::SetNodeCategory {
+                node_id,
+                category,
+                reply,
+            } => {
+                let updated = if let Some(node) = pack
+                    .nodes
+                    .iter_mut()
+                    .find(|n| n.id.eq_ignore_ascii_case(&node_id))
+                {
+                    node.category = category;
+                    persist_pack_if_configured(&pack, pack_path.as_deref());
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(updated);
+            }
             BackendRequest::AddEdge { edge, reply } => {
                 let duplicate = pack.edges.iter().any(|e| {
                     e.from.eq_ignore_ascii_case(&edge.from)
@@ -1371,6 +1415,17 @@ fn run_worker_loop(
             }
             ClientCommand::RemoveNode { node_id, reply } => {
                 let _ = backend.send(BackendRequest::RemoveNode { node_id, reply });
+            }
+            ClientCommand::SetNodeCategory {
+                node_id,
+                category,
+                reply,
+            } => {
+                let _ = backend.send(BackendRequest::SetNodeCategory {
+                    node_id,
+                    category,
+                    reply,
+                });
             }
             ClientCommand::AddEdge { edge, reply } => {
                 let _ = backend.send(BackendRequest::AddEdge { edge, reply });

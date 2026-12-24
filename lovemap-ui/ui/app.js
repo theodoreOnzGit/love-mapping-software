@@ -877,24 +877,25 @@ function saveFood() {
 
 function renderFoodList() {
   if (!glossaryFoodListEl) return;
+  const foodNodes = nodesCache.filter((n) => n.category === 'food');
   if (glossaryCountFoodEl) {
-    glossaryCountFoodEl.textContent = String(foodCache.length);
+    glossaryCountFoodEl.textContent = String(foodNodes.length);
   }
   const q = refineFilterEl.value.trim();
-  const visible = foodCache.filter((f) => fuzzyMatches(f, q));
+  const visible = foodNodes.filter((n) => fuzzyMatches(n.title, q));
   glossaryFoodListEl.innerHTML = '';
   if (visible.length === 0) {
     const empty = document.createElement('span');
     empty.className = 'muted';
     empty.textContent =
-      foodCache.length === 0
+      foodNodes.length === 0
         ? 'No food items yet — add dishes, snacks, or drinks above.'
         : 'No food items match your search.';
     glossaryFoodListEl.appendChild(empty);
     return;
   }
 
-  for (const item of visible) {
+  for (const node of visible) {
     const chip = document.createElement('span');
     chip.className = 'alias-chip';
 
@@ -902,21 +903,17 @@ function renderFoodList() {
     labelBtn.type = 'button';
     labelBtn.className = 'alias-label-btn';
     labelBtn.title = 'Click to edit food item';
-    labelBtn.textContent = item;
+    labelBtn.textContent = node.title;
     labelBtn.addEventListener('click', () => {
       const input = document.createElement('input');
       input.type = 'text';
       input.className = 'alias-edit-input';
-      input.value = item;
-      const commit = () => {
+      input.value = node.title;
+      const commit = async () => {
         const next = input.value.trim();
-        if (next && next !== item) {
-          const idx = foodCache.indexOf(item);
-          if (idx !== -1) foodCache[idx] = next;
-          saveFood();
-          renderFoodList();
-          renderRefineList();
-          showToast(`Updated food "${item}" → "${next}"`);
+        if (next && next !== node.title) {
+          await apiUpdateNode(node.id, next, node.summary || '');
+          showToast(`Updated food "${node.title}" → "${next}"`);
         } else {
           renderFoodList();
         }
@@ -935,11 +932,11 @@ function renderFoodList() {
     stdBtn.type = 'button';
     stdBtn.className = 'map-edge-custom-btn';
     stdBtn.textContent = '★';
-    stdBtn.title = `Save "${item}" to standard glossary (standard.toml)`;
+    stdBtn.title = `Save "${node.title}" to standard glossary (standard.toml)`;
     stdBtn.addEventListener('click', async () => {
-      const ok = await apiPromoteToStandard('food', item, 'Food');
+      const ok = await apiPromoteToStandard('food', node.title, 'Food');
       showToast(
-        ok ? `Saved "${item}" to standard.toml` : `"${item}" is already in standard.toml`
+        ok ? `Saved "${node.title}" to standard.toml` : `"${node.title}" is already in standard.toml`
       );
     });
 
@@ -947,13 +944,10 @@ function renderFoodList() {
     delBtn.type = 'button';
     delBtn.className = 'alias-remove-btn';
     delBtn.textContent = '×';
-    delBtn.title = `Delete "${item}"`;
-    delBtn.addEventListener('click', () => {
-      foodCache = foodCache.filter((f) => f !== item);
-      saveFood();
-      renderFoodList();
-      renderRefineList();
-      showToast(`Deleted "${item}" from Food`);
+    delBtn.title = `Return "${node.title}" to unsorted Glossary`;
+    delBtn.addEventListener('click', async () => {
+      await apiSetNodeCategory(node.id, 'unsorted');
+      showToast(`Returned "${node.title}" to unsorted Glossary`);
     });
 
     chip.append(labelBtn, stdBtn, delBtn);
@@ -1098,6 +1092,25 @@ async function apiUpdateNode(nodeId, title, summary) {
     if (node && title.trim()) {
       node.title = title.trim();
       node.summary = summary.trim();
+      saveLocalNodes(nodesCache);
+      ok = true;
+    }
+  }
+  if (ok) {
+    await apiListNodes();
+    await syncAllViews();
+  }
+  return ok;
+}
+
+async function apiSetNodeCategory(nodeId, category) {
+  let ok = false;
+  if (invoke) {
+    ok = await invoke('set_node_category', { nodeId, category });
+  } else {
+    const node = nodesCache.find((n) => n.id === nodeId);
+    if (node) {
+      node.category = category;
       saveLocalNodes(nodesCache);
       ok = true;
     }
@@ -2061,13 +2074,13 @@ function renderRefineList() {
   const filter = refineFilterEl.value.trim();
   const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
   const connectorSet = new Set(customConnectorsCache.map((c) => c.phrase.toLowerCase()));
-  const foodSet = new Set(foodCache.map((f) => f.toLowerCase()));
   const placeSet = new Set(placesCache.map((p) => p.name.toLowerCase()));
   const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
     if (profileIds.has(node.id.toLowerCase())) return false;
+    if (node.category && node.category !== 'unsorted') return false;
     const t = node.title.trim().toLowerCase();
-    return !commonSet.has(t) && !connectorSet.has(t) && !foodSet.has(t) && !placeSet.has(t);
+    return !commonSet.has(t) && !connectorSet.has(t) && !placeSet.has(t);
   });
 
   const aliasCount = visibleNodesPool.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
@@ -3581,6 +3594,7 @@ function renderProfileView() {
 
 async function syncAllViews() {
   renderRefineList();
+  renderFoodList();
   renderProfileView();
   renderAttached();
   renderPostHighlights();
@@ -3655,15 +3669,19 @@ refineFilterEl.addEventListener('input', () => {
 });
 
 if (addFoodFormEl) {
-  addFoodFormEl.addEventListener('submit', (e) => {
+  addFoodFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
     const val = glossaryFoodInputEl.value.trim();
     if (!val) return;
-    if (!foodCache.some((f) => f.toLowerCase() === val.toLowerCase())) {
-      foodCache.push(val);
-      saveFood();
-      renderFoodList();
-      renderRefineList();
+    const existing = nodesCache.find((n) => n.title.toLowerCase() === val.toLowerCase());
+    if (existing) {
+      await apiSetNodeCategory(existing.id, 'food');
+      showToast(`Moved "${existing.title}" to Food`);
+    } else {
+      const candidate = buildNodeFromHashtag(val);
+      candidate.title = val;
+      candidate.category = 'food';
+      await apiAddNode(candidate);
       showToast(`Added "${val}" to Food`);
     }
     glossaryFoodInputEl.value = '';

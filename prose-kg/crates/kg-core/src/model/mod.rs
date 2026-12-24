@@ -52,6 +52,25 @@ pub(crate) struct Picture {
     pub(crate) blob: Vec<u8>,
 }
 
+/// Unified glossary category for a node (ADR-14 / Love Map).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeCategory {
+    #[default]
+    Unsorted,
+    Profile,
+    Place,
+    Food,
+    CommonWord,
+    Connector,
+}
+
+impl NodeCategory {
+    pub const fn is_unsorted(&self) -> bool {
+        matches!(self, Self::Unsorted)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
     pub id: String,
@@ -60,6 +79,8 @@ pub struct Node {
     pub aliases: Vec<String>,
     #[serde(default)]
     pub summary: String,
+    #[serde(default, skip_serializing_if = "NodeCategory::is_unsorted")]
+    pub category: NodeCategory,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     picture: Option<PictureMetadata>,
 }
@@ -71,6 +92,7 @@ impl Node {
             title,
             aliases,
             summary,
+            category: NodeCategory::Unsorted,
             picture: None,
         }
     }
@@ -142,6 +164,7 @@ impl Default for Node {
             title: String::new(),
             aliases: Vec::new(),
             summary: String::new(),
+            category: NodeCategory::Unsorted,
             picture: None,
         }
     }
