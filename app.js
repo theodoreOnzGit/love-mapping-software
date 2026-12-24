@@ -351,7 +351,16 @@ function addNodeLocal(node) {
   const id = String(node.id || '').trim();
   const title = String(node.title || '').trim();
   if (!id || !title) return false;
-  if (nodesCache.some((n) => n.id.toLowerCase() === id.toLowerCase())) {
+  const idLower = id.toLowerCase();
+  const titleLower = title.toLowerCase();
+  if (
+    nodesCache.some(
+      (n) =>
+        n.id.toLowerCase() === idLower ||
+        n.title.toLowerCase() === titleLower ||
+        (n.aliases || []).some((a) => a.toLowerCase() === titleLower)
+    )
+  ) {
     return false;
   }
   nodesCache.push({
