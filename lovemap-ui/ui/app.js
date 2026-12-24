@@ -587,9 +587,13 @@ function loadPlaces() {
 }
 
 function savePlaces() {
+  const serialized = JSON.stringify(placesCache, null, 2);
   try {
-    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(placesCache));
+    localStorage.setItem(STORAGE_PLACES_KEY, serialized);
   } catch {}
+  if (invoke) {
+    invoke('save_personal_places', { placesJson: serialized }).catch(() => {});
+  }
 }
 
 function loadPlacePhotos() {
@@ -4248,6 +4252,14 @@ async function init() {
         try {
           localStorage.setItem(STORAGE_PROFILE_PHOTOS_KEY, JSON.stringify(prof));
           localStorage.setItem(STORAGE_PLACE_PHOTOS_KEY, JSON.stringify(plc));
+        } catch {}
+      }
+    } catch {}
+    try {
+      const diskPlaces = await invoke('load_personal_places');
+      if (diskPlaces) {
+        try {
+          localStorage.setItem(STORAGE_PLACES_KEY, diskPlaces);
         } catch {}
       }
     } catch {}
