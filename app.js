@@ -4180,6 +4180,9 @@ for (const btn of activityCatButtons) {
   const targetCat = btn.dataset.activityCat || 'all';
   btn.addEventListener('click', () => {
     activeActivityCategory = targetCat;
+    if (targetCat !== 'all' && activityCategorySelectEl) {
+      activityCategorySelectEl.value = targetCat;
+    }
     for (const other of activityCatButtons) {
       other.classList.toggle('active', other === btn);
     }
@@ -4211,6 +4214,9 @@ for (const btn of activityCatButtons) {
 for (const btn of placeCatButtons) {
   btn.addEventListener('click', () => {
     activePlaceCategory = btn.dataset.placeCat || 'all';
+    if (activePlaceCategory !== 'all' && glossaryPlaceCategoryEl) {
+      glossaryPlaceCategoryEl.value = activePlaceCategory;
+    }
     for (const other of placeCatButtons) {
       other.classList.toggle('active', other === btn);
     }
