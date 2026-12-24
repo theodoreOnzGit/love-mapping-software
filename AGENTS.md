@@ -70,20 +70,22 @@ Check `DESIGN_DECISIONS.md` before changing editor UX or pack formats. Key invar
 
 ## 5. Verification Gates
 
-Run these from `prose-kg/` before considering a Rust change done:
+Always test and compile in **release mode (`--release`)** (matches `bacon.toml`). Run these from `prose-kg/` before considering a Rust change done:
 
 ```bash
-# 1. Verify kg-core stays strictly no_std + alloc
-cargo check -p kg-core --no-default-features
+# 1. Verify kg-core stays strictly no_std + alloc (release mode)
+cargo check -p kg-core --no-default-features --release
 
-# 2. Run all unit tests
-cargo test --workspace
-
-# 3. Check warnings and lints
-cargo clippy --workspace --all-targets
-
-# 4. (Optional, matches bacon.toml) Release check + local binary install for Neovim testing
+# 2. Run all unit tests in release mode
 cargo test --workspace --release
+
+# 3. Check warnings and lints in release mode
+cargo clippy --workspace --all-targets --release
+
+# 4. (When touching the Tauri desktop app) Verify desktop build in release mode
+cargo check --release --manifest-path ../lovemap-ui/src-tauri/Cargo.toml
+
+# 5. (Optional) Local binary install for Neovim testing
 cargo install --path crates/kg-lsp
 ```
 
