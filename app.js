@@ -4265,6 +4265,12 @@ postBtnEl.addEventListener('click', async () => {
     linked_nodes: [...attachedNodes],
   };
 
+  editingPostId = null;
+  restoreComposerHome();
+  composerHeadingEl.textContent = 'New Post';
+  postBtnEl.textContent = 'Save Memory';
+  cancelEditBtnEl.hidden = true;
+
   if (isEditing) {
     if (invoke) {
       await invoke('update_post', { postId, text });
@@ -4291,12 +4297,6 @@ postBtnEl.addEventListener('click', async () => {
     saveLocalPosts(localPosts);
     renderFeed(localPosts);
   }
-
-  editingPostId = null;
-  restoreComposerHome();
-  composerHeadingEl.textContent = 'New Post';
-  postBtnEl.textContent = 'Save Memory';
-  cancelEditBtnEl.hidden = true;
 
   postTextEl.value = '';
   linkSearchEl.value = '';
