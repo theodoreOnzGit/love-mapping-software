@@ -697,6 +697,10 @@ impl ClientRuntime {
     fn start_inner(pack: Pack, pack_path: Option<PathBuf>) -> Self {
         let (backend_tx, backend_rx) = mpsc::channel::<BackendRequest>();
         let (worker_tx, worker_rx) = mpsc::channel::<ClientCommand>();
+        let memories_dir = pack_path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map(|p| p.join("personal").join("memories"));
 
         let backend_thread = thread::Builder::new()
             .name("kg-lsp-backend".to_string())
@@ -705,7 +709,7 @@ impl ClientRuntime {
 
         let worker_thread = thread::Builder::new()
             .name("kg-client-worker".to_string())
-            .spawn(move || run_worker_loop(worker_rx, backend_tx))
+            .spawn(move || run_worker_loop(worker_rx, backend_tx, memories_dir))
             .expect("failed to spawn kg-client-worker thread");
 
         Self {
@@ -1199,8 +1203,99 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
     }
 }
 
-fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>) {
-    let mut posts: Vec<MemoryPost> = Vec::new();
+fn post_year_month(date_label: Option<&str>) -> (String, String) {
+    if let Some(raw) = date_label {
+        let parts: Vec<&str> = raw.trim().split('-').collect();
+        if parts.len() >= 2 && parts[0].len() == 4 && parts[1].len() == 2 {
+            return (parts[0].to_string(), parts[1].to_string());
+        }
+    }
+    ("undated".to_string(), "00".to_string())
+}
+
+fn sanitize_post_filename(id: &str) -> String {
+    id.chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect()
+}
+
+fn persist_post_to_disk(memories_dir: Option<&Path>, post: &MemoryPost) {
+    let Some(base) = memories_dir else {
+        return;
+    };
+    let (year, month) = post_year_month(post.date_label.as_deref());
+    let dir = base.join(&year).join(&month);
+    let _ = fs::create_dir_all(&dir);
+    let file_path = dir.join(format!("{}.json", sanitize_post_filename(&post.id)));
+    if let Ok(json) = serde_json::to_string_pretty(post) {
+        let _ = fs::write(file_path, json);
+    }
+    // Copy any existing local photo files into personal/memories/YYYY/MM/photos/
+    if !post.media.is_empty() {
+        let photos_dir = dir.join("photos");
+        for media_path in &post.media {
+            let src = Path::new(media_path);
+            if src.is_file()
+                && let Some(fname) = src.file_name()
+            {
+                let _ = fs::create_dir_all(&photos_dir);
+                let _ = fs::copy(src, photos_dir.join(fname));
+            }
+        }
+    }
+}
+
+fn delete_post_from_disk(memories_dir: Option<&Path>, post: &MemoryPost) {
+    let Some(base) = memories_dir else {
+        return;
+    };
+    let (year, month) = post_year_month(post.date_label.as_deref());
+    let file_path = base
+        .join(year)
+        .join(month)
+        .join(format!("{}.json", sanitize_post_filename(&post.id)));
+    let _ = fs::remove_file(file_path);
+}
+
+fn load_posts_from_disk(memories_dir: Option<&Path>) -> Vec<MemoryPost> {
+    let Some(base) = memories_dir else {
+        return Vec::new();
+    };
+    let mut loaded = Vec::new();
+    let Ok(years) = fs::read_dir(base) else {
+        return loaded;
+    };
+    for year_entry in years.flatten() {
+        let Ok(months) = fs::read_dir(year_entry.path()) else {
+            continue;
+        };
+        for month_entry in months.flatten() {
+            let Ok(files) = fs::read_dir(month_entry.path()) else {
+                continue;
+            };
+            for file_entry in files.flatten() {
+                let path = file_entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                if let Ok(raw) = fs::read_to_string(&path)
+                    && let Ok(post) = serde_json::from_str::<MemoryPost>(&raw)
+                {
+                    loaded.push(post);
+                }
+            }
+        }
+    }
+    loaded.sort_by(|a, b| b.id.cmp(&a.id));
+    loaded
+}
+
+fn run_worker_loop(
+    rx: Receiver<ClientCommand>,
+    backend: Sender<BackendRequest>,
+    memories_dir: Option<PathBuf>,
+) {
+    let mut posts: Vec<MemoryPost> = load_posts_from_disk(memories_dir.as_deref());
     while let Ok(cmd) = rx.recv() {
         match cmd {
             ClientCommand::SuggestLinks {
@@ -1366,6 +1461,7 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
                 let _ = reply.send(res);
             }
             ClientCommand::CreatePost { post, reply } => {
+                persist_post_to_disk(memories_dir.as_deref(), &post);
                 posts.insert(0, post.clone());
                 let _ = reply.send(post);
             }
@@ -1376,6 +1472,7 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
             } => {
                 let updated = if let Some(p) = posts.iter_mut().find(|p| p.id == post_id) {
                     p.text = text;
+                    persist_post_to_disk(memories_dir.as_deref(), p);
                     true
                 } else {
                     false
@@ -1387,10 +1484,14 @@ fn run_worker_loop(rx: Receiver<ClientCommand>, backend: Sender<BackendRequest>)
                 edges_to_remove,
                 reply,
             } => {
+                let removed_post = posts.iter().find(|p| p.id == post_id).cloned();
                 let before = posts.len();
                 posts.retain(|p| p.id != post_id);
                 let deleted = posts.len() != before;
                 if deleted {
+                    if let Some(p) = removed_post {
+                        delete_post_from_disk(memories_dir.as_deref(), &p);
+                    }
                     for edge in edges_to_remove {
                         let (tx, rx) = mpsc::channel();
                         if backend
