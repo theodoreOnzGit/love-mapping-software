@@ -76,13 +76,17 @@ impl NodeCategory {
     }
 }
 
-/// How two constituent nodes are joined into a compound noun (e.g. "Elishah's home").
+/// How constituent nodes are joined into a compound node (e.g. "Elishah's home", "I with Elishah", or a solidified event).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CompoundKind {
     /// Possessive / ownership join (`belongs_to`), e.g. `Elishah` + `home` -> `"Elishah's home"`.
     #[default]
     Possessive,
+    /// Group / accompaniment join (`with` / `and`), e.g. `I` + `Elishah` -> `"I with Elishah"`.
+    Group,
+    /// Solidified action/event phrase, e.g. `"I with Elishah went movies"`.
+    Event,
 }
 
 /// Structural provenance of a compound node formed by joining constituent nodes & edges.
