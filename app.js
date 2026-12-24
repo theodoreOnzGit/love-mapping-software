@@ -2909,7 +2909,7 @@ function inferModalityFromBridge(bridgeText) {
   if (/\b(might|maybe|probably|possibly)\b/.test(lower)) {
     return 'maybe';
   }
-  if (/\b(belongs to|belong to|owned by|part of)\b/.test(lower)) {
+  if (/(?:'s|’s)\b|\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of)\b/.test(lower)) {
     return 'belongs_to';
   }
   return 'fact';
