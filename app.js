@@ -174,6 +174,7 @@ let nodesCache = [];
 let commonWordsCache = [];
 let customConnectorsCache = [];
 let standardEdgesCache = [];
+let standardNodeIds = new Set();
 let placesCache = []; // [{ name, category: 'area'|'shop'|'park'|'chain', areas: string[] }]
 let foodCache = []; // string[]
 let activePlaceCategory = 'all';
@@ -520,22 +521,58 @@ async function apiAddCustomConnector(phrase, kind) {
   return ok;
 }
 
-async function apiPromoteToStandard(category, title, summary = '') {
+function standardNodeIdFor(category, title) {
   const slug = String(title || '')
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-');
-  if (!slug) return false;
+  return slug ? `std:${category}:${slug}` : '';
+}
+
+async function apiListStandardNodeIds() {
+  if (invoke) {
+    const ids = await invoke('list_standard_node_ids');
+    standardNodeIds = new Set((ids || []).map((id) => String(id).toLowerCase()));
+  }
+  return standardNodeIds;
+}
+
+async function apiToggleStandard(category, title, summary = '') {
+  const id = standardNodeIdFor(category, title);
+  if (!id) return { inStandard: false };
+  const lowerId = id.toLowerCase();
+  if (standardNodeIds.has(lowerId)) {
+    if (invoke) {
+      await invoke('remove_node_from_standard', { nodeId: id });
+    }
+    standardNodeIds.delete(lowerId);
+    return { inStandard: false };
+  }
   const node = {
-    id: `std:${category}:${slug}`,
+    id,
     title: String(title).trim(),
     aliases: [],
     summary,
   };
   if (invoke) {
-    return invoke('promote_node_to_standard', { node });
+    await invoke('promote_node_to_standard', { node });
   }
-  return true;
+  standardNodeIds.add(lowerId);
+  return { inStandard: true };
+}
+
+async function apiPromoteToStandard(category, title, summary = '') {
+  const id = standardNodeIdFor(category, title);
+  if (!id) return false;
+  const node = {
+    id,
+    title: String(title).trim(),
+    aliases: [],
+    summary,
+  };
+  const ok = invoke ? await invoke('promote_node_to_standard', { node }) : true;
+  if (ok) standardNodeIds.add(id.toLowerCase());
+  return ok;
 }
 
 async function apiListStandardEdges() {
@@ -921,19 +958,27 @@ function renderPlacesList() {
       showToast(`Deleted place "${place}"`);
     });
 
+    const placeStdId = standardNodeIdFor('place', place);
+    const placeInStd = standardNodeIds.has(placeStdId);
     const stdBtn = document.createElement('button');
     stdBtn.type = 'button';
     stdBtn.className = 'map-edge-custom-btn';
-    stdBtn.textContent = '★ Std';
-    stdBtn.title = `Save "${place}" to standard glossary (standard.toml)`;
+    stdBtn.textContent = placeInStd ? '★ Std' : '☆ Std';
+    stdBtn.style.color = placeInStd ? '#fabd2f' : '';
+    stdBtn.title = placeInStd
+      ? `Remove "${place}" from standard.toml`
+      : `Save "${place}" to standard.toml`;
     stdBtn.addEventListener('click', async () => {
-      const ok = await apiPromoteToStandard(
+      const res = await apiToggleStandard(
         'place',
         place,
         `${PLACE_CATEGORY_LABELS[entry.category] || 'Place'}${entry.areas?.length ? ` (${entry.areas.join(', ')})` : ''}`
       );
+      renderPlacesList();
       showToast(
-        ok ? `Saved "${place}" to standard.toml` : `"${place}" is already in standard.toml`
+        res.inStandard
+          ? `Saved "${place}" to standard.toml`
+          : `Removed "${place}" from standard.toml`
       );
     });
 
@@ -1039,15 +1084,24 @@ function renderAllCategoryLists() {
         input.select();
       });
 
+      const catStdId = standardNodeIdFor(cfg.key, node.title);
+      const catInStd = standardNodeIds.has(catStdId);
       const stdBtn = document.createElement('button');
       stdBtn.type = 'button';
       stdBtn.className = 'map-edge-custom-btn';
-      stdBtn.textContent = '★';
-      stdBtn.title = `Save "${node.title}" to standard glossary (standard.toml)`;
+      stdBtn.textContent = catInStd ? '★' : '☆';
+      stdBtn.style.color = catInStd ? '#fabd2f' : '';
+      stdBtn.title = catInStd
+        ? `Remove "${node.title}" from standard.toml`
+        : `Save "${node.title}" to standard.toml`;
       stdBtn.addEventListener('click', async () => {
-        const ok = await apiPromoteToStandard(cfg.key, node.title, cfg.label);
+        const res = await apiToggleStandard(cfg.key, node.title, cfg.label);
+        renderAllCategoryLists();
+        renderActivitiesGrid();
         showToast(
-          ok ? `Saved "${node.title}" to standard.toml` : `"${node.title}" is already in standard.toml`
+          res.inStandard
+            ? `Saved "${node.title}" to standard.toml`
+            : `Removed "${node.title}" from standard.toml`
         );
       });
 
@@ -1226,19 +1280,28 @@ function renderActivitiesGrid() {
       input.select();
     });
 
+    const actStdId = standardNodeIdFor(node.category, node.title);
+    const actInStd = standardNodeIds.has(actStdId);
     const stdBtn = document.createElement('button');
     stdBtn.type = 'button';
     stdBtn.className = 'map-edge-custom-btn';
-    stdBtn.textContent = '★ Std';
-    stdBtn.title = `Save "${node.title}" to standard glossary (standard.toml)`;
+    stdBtn.textContent = actInStd ? '★ Std' : '☆ Std';
+    stdBtn.style.color = actInStd ? '#fabd2f' : '';
+    stdBtn.title = actInStd
+      ? `Remove "${node.title}" from standard.toml`
+      : `Save "${node.title}" to standard.toml`;
     stdBtn.addEventListener('click', async () => {
-      const ok = await apiPromoteToStandard(
+      const res = await apiToggleStandard(
         node.category,
         node.title,
         ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity'
       );
+      renderActivitiesGrid();
+      renderAllCategoryLists();
       showToast(
-        ok ? `Saved "${node.title}" to standard.toml` : `"${node.title}" is already in standard.toml`
+        res.inStandard
+          ? `Saved "${node.title}" to standard.toml`
+          : `Removed "${node.title}" from standard.toml`
       );
     });
 
@@ -1367,6 +1430,7 @@ function renderStandardEdgesList() {
       if (invoke) {
         await invoke('update_standard_edge', { oldEdge: edge, newEdge: nextEdge });
         await apiListStandardEdges();
+  await apiListStandardNodeIds();
       } else {
         edge.kind = nextKind;
         edge.note = nextNote;
@@ -1387,6 +1451,7 @@ function renderStandardEdgesList() {
       if (invoke) {
         await invoke('remove_standard_edge', { edge });
         await apiListStandardEdges();
+  await apiListStandardNodeIds();
       } else {
         standardEdgesCache = standardEdgesCache.filter((e) => e !== edge);
       }
@@ -1640,15 +1705,23 @@ function renderDictionaryLists() {
         input.select();
       });
 
+      const cwStdId = standardNodeIdFor('common', w);
+      const cwInStd = standardNodeIds.has(cwStdId);
       const stdBtn = document.createElement('button');
       stdBtn.type = 'button';
       stdBtn.className = 'map-edge-custom-btn';
-      stdBtn.textContent = '★';
-      stdBtn.title = `Save "${w}" to standard glossary (standard.toml)`;
+      stdBtn.textContent = cwInStd ? '★' : '☆';
+      stdBtn.style.color = cwInStd ? '#fabd2f' : '';
+      stdBtn.title = cwInStd
+        ? `Remove "${w}" from standard.toml`
+        : `Save "${w}" to standard.toml`;
       stdBtn.addEventListener('click', async () => {
-        const ok = await apiPromoteToStandard('common', w, 'Common word');
+        const res = await apiToggleStandard('common', w, 'Common word');
+        renderDictionaryLists();
         showToast(
-          ok ? `Saved "${w}" to standard.toml` : `"${w}" is already in standard.toml`
+          res.inStandard
+            ? `Saved "${w}" to standard.toml`
+            : `Removed "${w}" from standard.toml`
         );
       });
 
@@ -2196,6 +2269,7 @@ function renderFeed(posts) {
           const count = await invoke('promote_edges_to_standard', { edges: userEdges });
           delete postEdgesById[post.id];
           await apiListStandardEdges();
+  await apiListStandardNodeIds();
           renderStandardEdgesList();
           renderFeed(postsCache);
           showToast(
@@ -4520,6 +4594,7 @@ async function handleImportFolderFiles(files) {
   }
 
   await apiListStandardEdges();
+  await apiListStandardNodeIds();
   renderStandardEdgesList();
   renderDictionaryLists();
   showToast(
@@ -4818,6 +4893,7 @@ if (saveAllPermanentBtnEl) {
       const count = await invoke('promote_edges_to_standard', { edges: allEdges });
       postEdgesById = {};
       await apiListStandardEdges();
+  await apiListStandardNodeIds();
       renderStandardEdgesList();
       renderFeed(postsCache);
       showToast(
@@ -4887,6 +4963,7 @@ async function init() {
   await apiListCommonWords();
   await apiListCustomConnectors();
   await apiListStandardEdges();
+  await apiListStandardNodeIds();
   if (invoke) {
     try {
       const diskPhotos = await invoke('load_personal_photos');
