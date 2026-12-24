@@ -7,6 +7,7 @@ const STORAGE_COMMON_WORDS_KEY = 'lovemap_demo_common_words_v1';
 const STORAGE_CONNECTORS_KEY = 'lovemap_demo_connectors_v1';
 const STORAGE_PLACES_KEY = 'lovemap_places_v1';
 const STORAGE_PLACE_PHOTOS_KEY = 'lovemap_place_photos_v1';
+const STORAGE_ACTIVITY_EXTRA_CATS_KEY = 'lovemap_activity_extra_cats_v1';
 const STORAGE_FOOD_KEY = 'lovemap_food_v1';
 const MAX_SUGGESTIONS = 3;
 
@@ -984,15 +985,87 @@ const ACTIVITY_CATEGORY_LABELS = {
   food: 'Food',
 };
 
+function loadActivityExtraCats() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_ACTIVITY_EXTRA_CATS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveActivityExtraCats(map) {
+  try {
+    localStorage.setItem(STORAGE_ACTIVITY_EXTRA_CATS_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function getNodeActivityCategories(node) {
+  const cats = [];
+  if (ACTIVITY_CATEGORY_LABELS[node.category]) cats.push(node.category);
+  const extras = loadActivityExtraCats()[node.id] || [];
+  for (const c of extras) {
+    if (ACTIVITY_CATEGORY_LABELS[c] && !cats.includes(c)) cats.push(c);
+  }
+  return cats;
+}
+
+function openActivityDropMenu(x, y, node, targetCat) {
+  closeNodeContextMenu();
+  const menu = document.createElement('div');
+  menu.className = 'node-context-menu';
+  menu.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - 160)}px`;
+
+  const title = document.createElement('div');
+  title.className = 'node-context-title';
+  title.textContent = `"${node.title}" → ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat}`;
+  menu.appendChild(title);
+
+  const moveBtn = document.createElement('button');
+  moveBtn.type = 'button';
+  moveBtn.className = 'node-context-item';
+  moveBtn.textContent = `Move to ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat}`;
+  moveBtn.addEventListener('click', async () => {
+    closeNodeContextMenu();
+    const map = loadActivityExtraCats();
+    delete map[node.id];
+    saveActivityExtraCats(map);
+    await apiSetNodeCategory(node.id, targetCat);
+    showToast(`Moved "${node.title}" → ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat}`);
+  });
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'node-context-item';
+  copyBtn.textContent = `Copy to ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat} (keep both)`;
+  copyBtn.addEventListener('click', () => {
+    closeNodeContextMenu();
+    const map = loadActivityExtraCats();
+    const list = Array.isArray(map[node.id]) ? map[node.id] : [];
+    if (!list.includes(targetCat) && node.category !== targetCat) {
+      list.push(targetCat);
+      map[node.id] = list;
+      saveActivityExtraCats(map);
+    }
+    renderActivitiesGrid();
+    showToast(`Copied "${node.title}" to ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat}`);
+  });
+
+  menu.append(moveBtn, copyBtn);
+  document.body.appendChild(menu);
+  activeContextMenuEl = menu;
+}
+
 function renderActivitiesGrid() {
   if (!activitiesGridListEl) return;
-  const activityNodes = nodesCache.filter((n) => ACTIVITY_CATEGORY_LABELS[n.category]);
+  const activityNodes = nodesCache.filter((n) => getNodeActivityCategories(n).length > 0);
   if (activitiesCountBadgeEl) {
     activitiesCountBadgeEl.textContent = String(activityNodes.length);
   }
-  const visible = activityNodes.filter(
-    (n) => activeActivityCategory === 'all' || n.category === activeActivityCategory
-  );
+  const visible = activityNodes.filter((n) => {
+    if (activeActivityCategory === 'all') return true;
+    return getNodeActivityCategories(n).includes(activeActivityCategory);
+  });
   activitiesGridListEl.innerHTML = '';
   if (visible.length === 0) {
     const empty = document.createElement('span');
@@ -1018,9 +1091,16 @@ function renderActivitiesGrid() {
       draggedActivityNodeId = null;
     });
 
-    const catBadge = document.createElement('span');
-    catBadge.className = 'profile-role-badge';
-    catBadge.textContent = ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity';
+    const badgesWrap = document.createElement('div');
+    badgesWrap.style.display = 'flex';
+    badgesWrap.style.flexWrap = 'wrap';
+    badgesWrap.style.gap = '0.3rem';
+    for (const c of getNodeActivityCategories(node)) {
+      const catBadge = document.createElement('span');
+      catBadge.className = 'profile-role-badge';
+      catBadge.textContent = ACTIVITY_CATEGORY_LABELS[c] || 'Activity';
+      badgesWrap.appendChild(catBadge);
+    }
 
     const photoKey = `activity:${node.id}`;
     const photoZone = document.createElement('div');
@@ -1146,7 +1226,7 @@ function renderActivitiesGrid() {
     rightBtns.append(stdBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
-    card.append(catBadge, photoZone, photoInput, footer);
+    card.append(badgesWrap, photoZone, photoInput, footer);
     activitiesGridListEl.appendChild(card);
   }
 }
@@ -4115,18 +4195,15 @@ for (const btn of activityCatButtons) {
     btn.addEventListener('dragleave', () => {
       btn.classList.toggle('active', activeActivityCategory === targetCat);
     });
-    btn.addEventListener('drop', async (e) => {
+    btn.addEventListener('drop', (e) => {
       e.preventDefault();
       const nodeId = draggedActivityNodeId || e.dataTransfer?.getData('text/plain');
       draggedActivityNodeId = null;
       btn.classList.toggle('active', activeActivityCategory === targetCat);
       if (!nodeId) return;
       const node = nodeById(nodeId);
-      if (!node || node.category === targetCat) return;
-      const ok = await apiSetNodeCategory(nodeId, targetCat);
-      if (ok) {
-        showToast(`Moved "${node.title}" → ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat}`);
-      }
+      if (!node) return;
+      openActivityDropMenu(e.clientX, e.clientY, node, targetCat);
     });
   }
 }
