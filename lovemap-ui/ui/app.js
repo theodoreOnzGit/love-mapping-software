@@ -36,6 +36,7 @@ const viewCapture = document.getElementById('view-capture');
 const viewLovemap = document.getElementById('view-lovemap');
 const lovemapOverviewStatsEl = document.getElementById('lovemap-overview-stats');
 const viewProfile = document.getElementById('view-profile');
+const viewPlaces = document.getElementById('view-places');
 const viewRefine = document.getElementById('view-refine');
 const profileGridEl = document.getElementById('profile-grid');
 const aliasCountBadge = document.getElementById('alias-count-badge');
@@ -825,12 +826,10 @@ function setGlossaryTab(tab) {
   }
   if (nodesSubfiltersEl) nodesSubfiltersEl.hidden = tab !== 'nodes';
   if (refineNodeListEl) refineNodeListEl.hidden = tab !== 'nodes';
-  if (glossaryPanelPlacesEl) glossaryPanelPlacesEl.hidden = tab !== 'places';
   if (glossaryPanelCommonEl) glossaryPanelCommonEl.hidden = tab !== 'common';
   if (glossaryPanelConnectorsEl) glossaryPanelConnectorsEl.hidden = tab !== 'connectors';
   if (glossaryPanelPermanentEl) glossaryPanelPermanentEl.hidden = tab !== 'permanent';
   renderRefineList();
-  renderPlacesList();
   renderDictionaryLists();
   renderStandardEdgesList();
 }
@@ -3444,6 +3443,7 @@ function setActiveTab(name) {
   viewCapture.hidden = name !== 'capture';
   if (viewLovemap) viewLovemap.hidden = name !== 'lovemap';
   if (viewProfile) viewProfile.hidden = name !== 'profile';
+  if (viewPlaces) viewPlaces.hidden = name !== 'places';
   viewRefine.hidden = name !== 'refine';
   for (const btn of tabButtons) {
     const active = btn.dataset.tab === name;
@@ -3457,6 +3457,8 @@ function setActiveTab(name) {
     renderLovemapOverview();
   } else if (name === 'profile') {
     renderProfileView();
+  } else if (name === 'places') {
+    renderPlacesList();
   } else {
     refreshSuggestions();
   }
