@@ -2981,6 +2981,36 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeNodeContextMenu();
 });
 
+function resolveRelativeTimeHint(label, baseIso) {
+  const lower = String(label || '').replace(/^#/, '').trim().toLowerCase();
+  const base = new Date(`${baseIso || todayIsoDate()}T00:00:00`);
+  if (Number.isNaN(base.getTime())) return null;
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const addDays = (n) => {
+    const d = new Date(base);
+    d.setDate(d.getDate() + n);
+    return fmt(d);
+  };
+  if (lower === 'today' || lower === 'tonight') return `📅 ${fmt(base)}`;
+  if (lower === 'yesterday') return `📅 ${addDays(-1)}`;
+  if (lower === 'tomorrow') return `📅 ${addDays(1)}`;
+  if (lower === 'last week') return `📅 week of ${addDays(-7)}`;
+  if (lower === 'next week') return `📅 week of ${addDays(7)}`;
+  if (lower === 'this week') return `📅 week of ${fmt(base)}`;
+  if (lower === 'last month') {
+    const d = new Date(base.getFullYear(), base.getMonth() - 1, 1);
+    return `📅 ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+  if (lower === 'next month') {
+    const d = new Date(base.getFullYear(), base.getMonth() + 1, 1);
+    return `📅 ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+  if (lower === 'last year') return `📅 ${base.getFullYear() - 1}`;
+  if (lower === 'next year') return `📅 ${base.getFullYear() + 1}`;
+  return null;
+}
+
 function edgePairKey(a, b) {
   return [a, b].sort().join('::');
 }
@@ -3323,11 +3353,16 @@ function renderComposerMap() {
     const sub = document.createElement('span');
     sub.className = 'map-node-sub';
     const pinned = pinnedNodeDates[item.key];
-    sub.textContent = pinned
-      ? `${item.isHashtag ? 'new node' : item.source} · ${pinned}`
-      : item.isHashtag
-        ? 'new node'
-        : item.source;
+    const relHint = resolveRelativeTimeHint(item.label, memoryDateEl.value || todayIsoDate());
+    if (pinned) {
+      sub.textContent = `📅 ${pinned}`;
+      el.title = `Pinned to ${pinned} · Right-click to change Day/Week/Month/Year`;
+    } else if (relHint) {
+      sub.textContent = relHint;
+      el.title = `${relHint} · Right-click to pin Day/Week/Month/Year`;
+    } else {
+      sub.textContent = item.isHashtag ? 'new node' : item.source;
+    }
     el.appendChild(sub);
 
     // Show any #hashtags merged into this node as pending aliases (local vs global)
