@@ -5076,14 +5076,18 @@ postBtnEl.addEventListener('click', async () => {
       }
       continue;
     }
-    // Materialize any compound node (e.g. "Elishah's home", "I with Elishah went movies") into a typed Compound node
+    // Materialize any compound node (e.g. "Alice's home", "I with Alice went movies") into a typed Compound node
     let resolvedFrom = edge.from;
     let resolvedTo = edge.to;
     for (const key of [resolvedFrom, resolvedTo]) {
       if (String(key).startsWith('compound:')) {
         const meta = compoundNodesMeta.get(key);
         const label = meta?.label || compoundNodeLabels.get(key) || key;
-        const slug = slugify(label);
+        const slug = String(label || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
         if (slug && !nodeById(slug)) {
           await apiAddNode({
             id: slug,
