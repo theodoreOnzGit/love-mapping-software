@@ -233,7 +233,12 @@
       <div id="view-places" class="view" hidden>
         <section id="glossary-panel-places" class="card dictionary-card" aria-label="Places">
           <div class="dictionary-col">
-            <h3>Places <span class="muted">drag shops/chains onto areas to link</span></h3>
+            <div class="feed-header" style="margin: 0 0 0.45rem;">
+              <h3 style="margin: 0;">Places <span class="muted">drag shops/chains onto areas to link</span></h3>
+              <button type="button" id="promote-all-places-btn" class="secondary-btn small-btn">
+                Save all to standard.toml
+              </button>
+            </div>
             <form id="add-place-form" class="add-alias-form">
               <input
                 type="text"
