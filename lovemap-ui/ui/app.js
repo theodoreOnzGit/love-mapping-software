@@ -175,6 +175,7 @@ let foodCache = []; // string[]
 let activePlaceCategory = 'all';
 let activeActivityCategory = 'all';
 let draggedPlaceName = null;
+let draggedActivityNodeId = null;
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
@@ -1008,6 +1009,14 @@ function renderActivitiesGrid() {
   for (const node of visible) {
     const card = document.createElement('div');
     card.className = 'place-card';
+    card.draggable = true;
+    card.addEventListener('dragstart', (e) => {
+      draggedActivityNodeId = node.id;
+      e.dataTransfer?.setData('text/plain', node.id);
+    });
+    card.addEventListener('dragend', () => {
+      draggedActivityNodeId = null;
+    });
 
     const catBadge = document.createElement('span');
     catBadge.className = 'profile-role-badge';
@@ -4088,13 +4097,38 @@ if (addActivityFormEl) {
 }
 
 for (const btn of activityCatButtons) {
+  const targetCat = btn.dataset.activityCat || 'all';
   btn.addEventListener('click', () => {
-    activeActivityCategory = btn.dataset.activityCat || 'all';
+    activeActivityCategory = targetCat;
     for (const other of activityCatButtons) {
       other.classList.toggle('active', other === btn);
     }
     renderActivitiesGrid();
   });
+  if (targetCat !== 'all') {
+    btn.addEventListener('dragover', (e) => {
+      if (draggedActivityNodeId) {
+        e.preventDefault();
+        btn.classList.add('active');
+      }
+    });
+    btn.addEventListener('dragleave', () => {
+      btn.classList.toggle('active', activeActivityCategory === targetCat);
+    });
+    btn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const nodeId = draggedActivityNodeId || e.dataTransfer?.getData('text/plain');
+      draggedActivityNodeId = null;
+      btn.classList.toggle('active', activeActivityCategory === targetCat);
+      if (!nodeId) return;
+      const node = nodeById(nodeId);
+      if (!node || node.category === targetCat) return;
+      const ok = await apiSetNodeCategory(nodeId, targetCat);
+      if (ok) {
+        showToast(`Moved "${node.title}" → ${ACTIVITY_CATEGORY_LABELS[targetCat] || targetCat}`);
+      }
+    });
+  }
 }
 
 for (const btn of placeCatButtons) {
