@@ -5155,15 +5155,16 @@ postBtnEl.addEventListener('click', async () => {
 
   const isEditing = Boolean(editingPostId);
   const postId = isEditing ? editingPostId : `post-${Date.now()}`;
+  const postCompoundEdges = pendingEdges.map((e) => ({
+    from: e.from,
+    to: e.to,
+    kind: e.kind,
+    modality: e.modality || 'fact',
+    note: e.note || null,
+    citation: null,
+  }));
   if (savedUserEdges.length > 0 || isEditing) {
-    postEdgesById[postId] = pendingEdges.map((e) => ({
-      from: e.from,
-      to: e.to,
-      kind: e.kind,
-      modality: e.modality || 'fact',
-      note: e.note || null,
-      bridge: e.bridge || '',
-    }));
+    postEdgesById[postId] = postCompoundEdges;
     savePostEdgesById();
   }
   proposedEdgeEdits.clear();
@@ -5192,6 +5193,7 @@ postBtnEl.addEventListener('click', async () => {
     place_label: placeLabel,
     visibility: visibilityEl.checked ? 'public' : 'private',
     linked_nodes: [...attachedNodes],
+    edges: postCompoundEdges,
   };
 
   editingPostId = null;
@@ -5202,7 +5204,7 @@ postBtnEl.addEventListener('click', async () => {
 
   if (isEditing) {
     if (invoke) {
-      await invoke('update_post', { postId, text });
+      await invoke('update_post', { postId, text, edges: postCompoundEdges });
       const posts = await invoke('list_posts');
       renderFeed(posts);
       autoSyncExportFolder();
@@ -5214,6 +5216,7 @@ postBtnEl.addEventListener('click', async () => {
         target.place_label = post.place_label;
         target.visibility = post.visibility;
         target.linked_nodes = post.linked_nodes;
+        target.edges = post.edges;
       }
       saveLocalPosts(localPosts);
       renderFeed(localPosts);

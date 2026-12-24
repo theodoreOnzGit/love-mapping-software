@@ -324,8 +324,13 @@ fn create_post(state: State<'_, AppState>, post: MemoryPost) -> Option<MemoryPos
 }
 
 #[tauri::command]
-fn update_post(state: State<'_, AppState>, post_id: String, text: String) -> bool {
-    state.client.update_post(post_id, text)
+fn update_post(
+    state: State<'_, AppState>,
+    post_id: String,
+    text: String,
+    edges: Option<Vec<Edge>>,
+) -> bool {
+    state.client.update_post_with_edges(post_id, text, edges)
 }
 
 #[tauri::command]

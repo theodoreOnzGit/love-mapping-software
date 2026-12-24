@@ -286,6 +286,7 @@ pub enum ClientCommand {
     UpdatePost {
         post_id: String,
         text: String,
+        edges: Option<Vec<Edge>>,
         reply: Sender<bool>,
     },
     DeletePost {
@@ -698,12 +699,22 @@ impl ClientHandle {
     }
 
     pub fn update_post(&self, post_id: String, text: String) -> bool {
+        self.update_post_with_edges(post_id, text, None)
+    }
+
+    pub fn update_post_with_edges(
+        &self,
+        post_id: String,
+        text: String,
+        edges: Option<Vec<Edge>>,
+    ) -> bool {
         let (reply, rx) = mpsc::channel();
         if self
             .tx
             .send(ClientCommand::UpdatePost {
                 post_id,
                 text,
+                edges,
                 reply,
             })
             .is_err()
@@ -1644,10 +1655,14 @@ fn run_worker_loop(
             ClientCommand::UpdatePost {
                 post_id,
                 text,
+                edges,
                 reply,
             } => {
                 let updated = if let Some(p) = posts.iter_mut().find(|p| p.id == post_id) {
                     p.text = text;
+                    if let Some(next_edges) = edges {
+                        p.edges = next_edges;
+                    }
                     persist_post_to_disk(memories_dir.as_deref(), p);
                     true
                 } else {
@@ -1732,6 +1747,7 @@ mod tests {
                 place_label: Some("Kovan".to_string()),
                 visibility: Visibility::Private,
                 linked_nodes: vec!["love:kovan".to_string()],
+                edges: Vec::new(),
             })
             .expect("post should be created");
         assert_eq!(created.id, "post-1");
@@ -1856,6 +1872,7 @@ summary = "Course"
                 place_label: None,
                 visibility: Visibility::Private,
                 linked_nodes: Vec::new(),
+                edges: Vec::new(),
             })
             .expect("existing post should be created");
 
@@ -1969,6 +1986,7 @@ summary = "Course"
                 place_label: None,
                 visibility: Visibility::Private,
                 linked_nodes: vec!["alice".to_string(), "home".to_string()],
+                edges: Vec::new(),
             });
 
             // 2. Confirm 1st-level belongs_to edge + materialize compound node + 2nd-level nested edge
@@ -1989,7 +2007,7 @@ summary = "Course"
                 "alices-home".to_string(),
                 compound_title,
                 vec!["home".to_string(), "alice".to_string()],
-                vec![belongs_edge],
+                vec![belongs_edge.clone()],
                 kg_core::model::CompoundKind::Possessive,
             )));
 
@@ -2001,20 +2019,25 @@ summary = "Course"
                 note: Some("went".to_string()),
                 citation: None,
             };
-            assert!(rt.handle.add_edge(nested_edge));
+            assert!(rt.handle.add_edge(nested_edge.clone()));
 
-            // 3. Update post text and assert it persists
-            assert!(rt.handle.update_post(
+            // 3. Update post text + compounding edges and assert they persist on the memory itself
+            assert!(rt.handle.update_post_with_edges(
                 "post-1".to_string(),
                 "I went to Alice's home yesterday.".to_string(),
+                Some(vec![belongs_edge, nested_edge]),
             ));
             let posts = rt.handle.list_posts();
             assert_eq!(posts.len(), 1);
             assert_eq!(posts[0].text, "I went to Alice's home yesterday.");
+            assert_eq!(posts[0].edges.len(), 2);
         }
 
-        // 4. Reload from personal.toml and assert compound node + nested edge survived
+        // 4. Reload from personal.toml + memories dir and assert compound node + memory edges survived
         let rt2 = ClientRuntime::start_with_pack_file(pack_path.clone());
+        let reloaded_posts = rt2.handle.list_posts();
+        assert_eq!(reloaded_posts.len(), 1);
+        assert_eq!(reloaded_posts[0].edges.len(), 2);
         let nodes = rt2.handle.list_nodes();
         let compound = nodes
             .iter()
