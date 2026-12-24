@@ -2004,11 +2004,12 @@ function renderRefineList() {
   const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
   const connectorSet = new Set(customConnectorsCache.map((c) => c.phrase.toLowerCase()));
   const foodSet = new Set(foodCache.map((f) => f.toLowerCase()));
+  const placeSet = new Set(placesCache.map((p) => p.name.toLowerCase()));
   const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
     if (profileIds.has(node.id.toLowerCase())) return false;
     const t = node.title.trim().toLowerCase();
-    return !commonSet.has(t) && !connectorSet.has(t) && !foodSet.has(t);
+    return !commonSet.has(t) && !connectorSet.has(t) && !foodSet.has(t) && !placeSet.has(t);
   });
 
   const aliasCount = visibleNodesPool.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
@@ -3622,6 +3623,7 @@ if (addPlaceFormEl) {
       savePlaces();
       updatePlaceSuggestions();
       renderPlacesList();
+      renderRefineList();
       showToast(`Added ${PLACE_CATEGORY_LABELS[category] || 'Place'} "${val}"`);
     }
     glossaryPlaceInputEl.value = '';
