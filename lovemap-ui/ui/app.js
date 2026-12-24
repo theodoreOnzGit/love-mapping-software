@@ -4061,7 +4061,6 @@ function renderComposerMap() {
   let proposedShown = 0;
   for (const prop of proposedEdges) {
     if (confirmedPairs.has(prop.pairKey)) continue;
-    if (prop.sentenceIdx > activeSentenceIdx && proposedShown > 0) continue;
     if (proposedShown >= 3) break;
     allEdges.push({
       ...prop,
