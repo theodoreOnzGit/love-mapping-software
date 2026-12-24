@@ -3677,11 +3677,13 @@ function renderComposerMap() {
     let compoundLabel;
     let compoundKind = 'event';
     if (e.kind === 'belongs_to') {
-      const isReverse = /\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of)\b/i.test(
-        e.bridge || ''
+      // "home belongs to Alice" (default belongs_to) => owner is `to`, thing is `from` => "Alice's home"
+      // "Alice owns home" / "Alice's home" (owner-first note) => owner is `from`, thing is `to` => "Alice's home"
+      const isOwnerFirst = /^(owns?|possess(?:es)?|has|'s|’s)$/i.test(
+        String(e.note || '').trim()
       );
-      const ownerItem = isReverse ? toItem : fromItem;
-      const thingItem = isReverse ? fromItem : toItem;
+      const ownerItem = isOwnerFirst ? fromItem : toItem;
+      const thingItem = isOwnerFirst ? toItem : fromItem;
       compoundLabel = `${ownerItem.label}'s ${thingItem.label}`;
       compoundKind = 'possessive';
     } else if (e.note && /^(with|and|&)$/i.test(e.note.trim())) {
