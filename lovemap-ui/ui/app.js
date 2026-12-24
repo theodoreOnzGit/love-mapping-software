@@ -2563,18 +2563,23 @@ function showCollisionHint(feedbackEl, owner, targetNode, term, onMove) {
   feedbackEl.append(msg, moveBtn);
 }
 
-function renderRefineList() {
-  const filter = refineFilterEl.value.trim();
-  const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
-  const connectorSet = new Set();
+function getConnectorWordSet() {
+  const set = new Set();
   for (const c of customConnectorsCache) {
     const phrase = String(c.phrase || '').trim().toLowerCase();
     if (!phrase) continue;
-    connectorSet.add(phrase);
+    set.add(phrase);
     for (const word of phrase.split(/[^a-z0-9']+/).filter(Boolean)) {
-      connectorSet.add(word);
+      set.add(word);
     }
   }
+  return set;
+}
+
+function renderRefineList() {
+  const filter = refineFilterEl.value.trim();
+  const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
+  const connectorSet = getConnectorWordSet();
   const placeSet = new Set(placesCache.map((p) => p.name.toLowerCase()));
   const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
@@ -3075,9 +3080,11 @@ function getDraftMapItems() {
   const text = postTextEl.value;
   const items = [];
   const seenKeys = new Set();
+  const connectorSet = getConnectorWordSet();
 
   const addExisting = (node, source) => {
     if (!node || seenKeys.has(node.id)) return;
+    if (connectorSet.has(node.title.trim().toLowerCase())) return;
     seenKeys.add(node.id);
     items.push({
       key: node.id,
