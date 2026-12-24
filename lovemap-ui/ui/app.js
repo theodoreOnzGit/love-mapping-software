@@ -287,8 +287,9 @@ let postLocalAliasesById = {}; // { [postId]: [{ tag, targetNodeId }] }
 let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
 let proposedEdgeEdits = new Map(); // pairKey -> { flipped, kind, modality, note }
-let compoundNodeLabels = new Map(); // compoundKey -> "Elishah's home"
-let compoundNodesMeta = new Map(); // compoundKey -> { label, parts, edges, kind, lastEdgeIdx }
+let compoundNodeLabels = new Map(); // compoundKey -> "Alice's home"
+let compoundNodesMeta = new Map(); // compoundKey -> { label, parts, edges, kind, lastEdgeIdx, isTopLevel }
+let expandedCompoundKeys = new Set(); // compoundKey -> expanded in Live Map
 let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let selectedPlaces = []; // Gmail/Outlook-style place chips
@@ -3644,14 +3645,10 @@ function renderComposerMap() {
     activeSentenceIdx,
   } = computeProgressiveDraftMap(baseItems);
 
-  // Keep graph nodes separate in the Live Map!
-  // Fold confirmed `pendingEdges` into solidified compound tags displayed in the Tags bar.
-  const items = baseItems;
-  const activeKeys = new Set(items.map((i) => i.key));
-  pendingEdges = pendingEdges.filter(
-    (e) => activeKeys.has(e.from) && activeKeys.has(e.to)
-  );
-
+  // Compositional recursive subnodes on the Live Map:
+  // Confirming a connection combines its two endpoints into a clickable compound node
+  // (e.g. "home belongs to Alice" -> "Alice's home"). Clicking it recursively expands
+  // the underlying subnodes & connection without losing them.
   const workingItems = new Map(baseItems.map((i) => [i.key, i]));
   const redirectMap = new Map();
   const resolveKey = (k) => {
@@ -3664,6 +3661,7 @@ function renderComposerMap() {
     return cur;
   };
   compoundNodesMeta.clear();
+  const solidifiedEdgeIndices = new Set();
 
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
     const e = pendingEdges[idx];
@@ -3676,9 +3674,11 @@ function renderComposerMap() {
     const toItem = workingItems.get(toKey);
     let compoundLabel;
     let compoundKind = 'event';
+    let connectorLabel = e.note ? e.note.trim() : formatEdgeKindLabel(e.kind);
+    if (e.modality && e.modality !== 'fact') {
+      connectorLabel = `${e.modality} ${connectorLabel}`;
+    }
     if (e.kind === 'belongs_to') {
-      // "home belongs to Alice" (default belongs_to) => owner is `to`, thing is `from` => "Alice's home"
-      // "Alice owns home" / "Alice's home" (owner-first note) => owner is `from`, thing is `to` => "Alice's home"
       const isOwnerFirst = /^(owns?|possess(?:es)?|has|'s|’s)$/i.test(
         String(e.note || '').trim()
       );
@@ -3714,7 +3714,6 @@ function renderComposerMap() {
       },
     ];
 
-    // Mark any consumed sub-compound as no longer top-level
     if (compoundNodesMeta.has(fromKey)) compoundNodesMeta.get(fromKey).isTopLevel = false;
     if (compoundNodesMeta.has(toKey)) compoundNodesMeta.get(toKey).isTopLevel = false;
 
@@ -3729,6 +3728,11 @@ function renderComposerMap() {
     });
     redirectMap.set(fromKey, compoundKey);
     redirectMap.set(toKey, compoundKey);
+    solidifiedEdgeIndices.add(idx);
+
+    const sIdxA = itemSentenceIdx.has(fromKey) ? itemSentenceIdx.get(fromKey) : 0;
+    const sIdxB = itemSentenceIdx.has(toKey) ? itemSentenceIdx.get(toKey) : 0;
+    itemSentenceIdx.set(compoundKey, Math.min(sIdxA, sIdxB));
 
     workingItems.delete(fromKey);
     workingItems.delete(toKey);
@@ -3742,29 +3746,53 @@ function renderComposerMap() {
       parts,
       compoundEdges,
       lastEdgeIdx: idx,
+      leftChild: fromItem,
+      rightChild: toItem,
+      connectorLabel,
     });
   }
 
   renderCompoundTagsInAttached();
 
-  const proposedEdges = rawProposedEdges.map((e) => {
-    const pk = e.pairKey || edgePairKey(e.from, e.to);
-    const edit = proposedEdgeEdits.get(pk);
-    if (!edit) return e;
-    return {
-      ...e,
-      from: edit.flipped ? e.to : e.from,
-      to: edit.flipped ? e.from : e.to,
-      kind: edit.kind ?? e.kind,
-      modality: edit.modality ?? e.modality,
-      note: edit.note !== undefined ? edit.note : e.note,
-    };
-  });
+  const items = [...workingItems.values()];
+  const activeKeys = new Set(items.map((i) => i.key));
+
+  // Rewrite proposed edges to point to combined compound nodes and drop internal self-loops
+  const proposedEdges = [];
+  const seenRewritten = new Set();
+  for (const raw of rawProposedEdges) {
+    const pkRaw = raw.pairKey || edgePairKey(raw.from, raw.to);
+    const edit = proposedEdgeEdits.get(pkRaw);
+    const e = edit
+      ? {
+          ...raw,
+          from: edit.flipped ? raw.to : raw.from,
+          to: edit.flipped ? raw.from : raw.to,
+          kind: edit.kind ?? raw.kind,
+          modality: edit.modality ?? raw.modality,
+          note: edit.note !== undefined ? edit.note : raw.note,
+        }
+      : raw;
+    const nextFrom = resolveKey(e.from);
+    const nextTo = resolveKey(e.to);
+    if (nextFrom === nextTo) continue;
+    if (!activeKeys.has(nextFrom) || !activeKeys.has(nextTo)) continue;
+    const pk = edgePairKey(nextFrom, nextTo);
+    if (seenRewritten.has(pk) || dismissedProposedEdges.has(pk)) continue;
+    seenRewritten.add(pk);
+    proposedEdges.push({ ...e, from: nextFrom, to: nextTo, pairKey: pk });
+  }
+
   const labelByKey = new Map(items.map((i) => [i.key, i.label]));
   const connectedConfirmedNodes = new Set();
-  for (const e of pendingEdges) {
-    connectedConfirmedNodes.add(e.from);
-    connectedConfirmedNodes.add(e.to);
+  for (const item of items) {
+    if (item.isCompound) connectedConfirmedNodes.add(item.key);
+  }
+  for (let idx = 0; idx < pendingEdges.length; idx += 1) {
+    if (solidifiedEdgeIndices.has(idx)) continue;
+    const e = pendingEdges[idx];
+    connectedConfirmedNodes.add(resolveKey(e.from));
+    connectedConfirmedNodes.add(resolveKey(e.to));
   }
 
   let hiddenNodeCount = 0;
@@ -3815,6 +3843,22 @@ function renderComposerMap() {
     el.appendChild(sub);
 
     if (item.isCompound) {
+      const isExpanded = expandedCompoundKeys.has(item.key);
+      el.style.borderColor = '#fabd2f';
+      el.style.cursor = 'pointer';
+      title.textContent = `${isExpanded ? '▾' : '▸'} ${item.label}`;
+      el.title = `Click to ${isExpanded ? 'collapse' : 'expand'} subnodes & connection`;
+
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        if (expandedCompoundKeys.has(item.key)) {
+          expandedCompoundKeys.delete(item.key);
+        } else {
+          expandedCompoundKeys.add(item.key);
+        }
+        renderComposerMap();
+      });
+
       const splitBtn = document.createElement('button');
       splitBtn.type = 'button';
       splitBtn.className = 'pill-remove';
@@ -3822,12 +3866,88 @@ function renderComposerMap() {
       splitBtn.title = `Un-solidify "${item.label}" back into separate nodes`;
       splitBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        expandedCompoundKeys.delete(item.key);
         if (typeof item.lastEdgeIdx === 'number' && item.lastEdgeIdx >= 0) {
           pendingEdges.splice(item.lastEdgeIdx, 1);
         }
         renderComposerMap();
       });
       el.appendChild(splitBtn);
+
+      if (isExpanded && item.leftChild && item.rightChild) {
+        const buildSubnodeView = (nodeItem) => {
+          const box = document.createElement('div');
+          box.style.display = 'inline-flex';
+          box.style.flexDirection = 'column';
+          box.style.alignItems = 'center';
+          box.style.gap = '0.2rem';
+          box.style.padding = '0.2rem 0.45rem';
+          box.style.border = '1px solid rgba(250, 189, 47, 0.45)';
+          box.style.borderRadius = '6px';
+          box.style.background = 'rgba(40, 40, 40, 0.75)';
+          box.style.fontSize = '0.78rem';
+
+          const lbl = document.createElement('span');
+          if (nodeItem.isCompound) {
+            const subOpen = expandedCompoundKeys.has(nodeItem.key);
+            lbl.textContent = `${subOpen ? '▾' : '▸'} ${nodeItem.label}`;
+            lbl.style.color = '#fabd2f';
+            lbl.style.cursor = 'pointer';
+            lbl.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (expandedCompoundKeys.has(nodeItem.key)) {
+                expandedCompoundKeys.delete(nodeItem.key);
+              } else {
+                expandedCompoundKeys.add(nodeItem.key);
+              }
+              renderComposerMap();
+            });
+            box.appendChild(lbl);
+            if (subOpen && nodeItem.leftChild && nodeItem.rightChild) {
+              const innerRow = document.createElement('div');
+              innerRow.style.display = 'flex';
+              innerRow.style.alignItems = 'center';
+              innerRow.style.gap = '0.3rem';
+              innerRow.style.marginTop = '0.2rem';
+              const innerConn = document.createElement('span');
+              innerConn.className = 'muted';
+              innerConn.textContent = `— ${nodeItem.connectorLabel} →`;
+              innerRow.append(
+                buildSubnodeView(nodeItem.leftChild),
+                innerConn,
+                buildSubnodeView(nodeItem.rightChild)
+              );
+              box.appendChild(innerRow);
+            }
+          } else {
+            lbl.textContent = nodeItem.label;
+            box.appendChild(lbl);
+          }
+          return box;
+        };
+
+        const detailRow = document.createElement('div');
+        detailRow.style.display = 'flex';
+        detailRow.style.alignItems = 'center';
+        detailRow.style.gap = '0.35rem';
+        detailRow.style.marginTop = '0.35rem';
+        detailRow.style.paddingTop = '0.3rem';
+        detailRow.style.borderTop = '1px dashed rgba(250, 189, 47, 0.35)';
+        detailRow.style.width = '100%';
+        detailRow.style.justifyContent = 'center';
+
+        const connSpan = document.createElement('span');
+        connSpan.className = 'muted';
+        connSpan.style.fontSize = '0.75rem';
+        connSpan.textContent = `— ${item.connectorLabel} →`;
+
+        detailRow.append(
+          buildSubnodeView(item.leftChild),
+          connSpan,
+          buildSubnodeView(item.rightChild)
+        );
+        el.appendChild(detailRow);
+      }
     }
 
     // Show any #hashtags merged into this node as pending aliases (local vs global)
@@ -3933,6 +4053,7 @@ function renderComposerMap() {
   // Combine confirmed edges + active (non-dimmed) auto-proposed edges for rendering
   const allEdges = [];
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
+    if (solidifiedEdgeIndices.has(idx)) continue;
     allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
   }
   for (const prop of proposedEdges) {
