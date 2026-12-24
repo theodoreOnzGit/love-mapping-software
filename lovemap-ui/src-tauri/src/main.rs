@@ -6,7 +6,7 @@ use kg_client::capture::{LinkSuggestion, MemoryPost};
 use kg_client::import::{ImportSource, ImportedMemory};
 use kg_client::picture;
 use kg_client::runtime::{ClientHandle, ClientRuntime, CustomConnector, ImportSummary};
-use kg_core::model::{Edge, EdgeKind, Node, PictureAddress};
+use kg_core::model::{Edge, EdgeKind, Node, NodeCategory, PictureAddress};
 use tauri::State;
 
 struct AppState {
@@ -36,6 +36,11 @@ fn update_node(state: State<'_, AppState>, node_id: String, title: String, summa
 #[tauri::command]
 fn remove_node(state: State<'_, AppState>, node_id: String) -> bool {
     state.client.remove_node(node_id)
+}
+
+#[tauri::command]
+fn set_node_category(state: State<'_, AppState>, node_id: String, category: NodeCategory) -> bool {
+    state.client.set_node_category(node_id, category)
 }
 
 #[tauri::command]
@@ -265,6 +270,7 @@ fn main() {
             add_node,
             update_node,
             remove_node,
+            set_node_category,
             add_edge,
             remove_edge,
             promote_edges_to_standard,
