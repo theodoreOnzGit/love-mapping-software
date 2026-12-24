@@ -1056,17 +1056,24 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 let _ = reply.send(updated);
             }
             BackendRequest::AddEdge { edge, reply } => {
-                let duplicate = pack.edges.iter().any(|e| {
-                    e.from.eq_ignore_ascii_case(&edge.from)
-                        && e.to.eq_ignore_ascii_case(&edge.to)
-                        && e.kind == edge.kind
-                });
                 let added = if edge.from.trim().is_empty()
                     || edge.to.trim().is_empty()
                     || edge.from.eq_ignore_ascii_case(&edge.to)
-                    || duplicate
                 {
                     false
+                } else if let Some(existing) = pack.edges.iter_mut().find(|e| {
+                    e.from.eq_ignore_ascii_case(&edge.from)
+                        && e.to.eq_ignore_ascii_case(&edge.to)
+                        && e.kind == edge.kind
+                }) {
+                    if existing.modality != edge.modality || existing.note != edge.note {
+                        existing.modality = edge.modality;
+                        existing.note = edge.note;
+                        persist_pack_if_configured(&pack, pack_path.as_deref());
+                        true
+                    } else {
+                        false
+                    }
                 } else {
                     pack.edges.push(edge);
                     persist_pack_if_configured(&pack, pack_path.as_deref());
