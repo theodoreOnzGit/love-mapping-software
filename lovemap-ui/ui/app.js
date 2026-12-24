@@ -7,6 +7,7 @@ const STORAGE_COMMON_WORDS_KEY = 'lovemap_demo_common_words_v1';
 const STORAGE_CONNECTORS_KEY = 'lovemap_demo_connectors_v1';
 const STORAGE_PLACES_KEY = 'lovemap_places_v1';
 const STORAGE_PLACE_PHOTOS_KEY = 'lovemap_place_photos_v1';
+const STORAGE_FOOD_KEY = 'lovemap_food_v1';
 const MAX_SUGGESTIONS = 3;
 
 const DEFAULT_DEMO_NODES = [
@@ -78,11 +79,16 @@ const feedEl = document.getElementById('feed');
 const refineFilterEl = document.getElementById('refine-filter');
 const glossaryTabButtons = Array.from(document.querySelectorAll('.glossary-tab'));
 const glossaryCountNodesEl = document.getElementById('glossary-count-nodes');
+const glossaryCountFoodEl = document.getElementById('glossary-count-food');
 const glossaryCountPlacesEl = document.getElementById('glossary-count-places');
 const glossaryCountCommonEl = document.getElementById('glossary-count-common');
 const glossaryCountConnectorsEl = document.getElementById('glossary-count-connectors');
 const glossaryCountPermanentEl = document.getElementById('glossary-count-permanent');
 const nodesSubfiltersEl = document.getElementById('nodes-subfilters');
+const glossaryPanelFoodEl = document.getElementById('glossary-panel-food');
+const addFoodFormEl = document.getElementById('add-food-form');
+const glossaryFoodInputEl = document.getElementById('glossary-food-input');
+const glossaryFoodListEl = document.getElementById('glossary-food-list');
 const glossaryPanelPlacesEl = document.getElementById('glossary-panel-places');
 const addPlaceFormEl = document.getElementById('add-place-form');
 const glossaryPlaceInputEl = document.getElementById('glossary-place-input');
@@ -153,6 +159,7 @@ let commonWordsCache = [];
 let customConnectorsCache = [];
 let standardEdgesCache = [];
 let placesCache = []; // [{ name, category: 'area'|'shop'|'park'|'chain', areas: string[] }]
+let foodCache = []; // string[]
 let activePlaceCategory = 'all';
 let draggedPlaceName = null;
 let attachedNodes = [];
@@ -819,6 +826,95 @@ function renderPlacesList() {
   }
 }
 
+function loadFood() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_FOOD_KEY) || '[]');
+    foodCache = Array.isArray(saved) ? saved.map(String).filter(Boolean) : [];
+  } catch {
+    foodCache = [];
+  }
+}
+
+function saveFood() {
+  try {
+    localStorage.setItem(STORAGE_FOOD_KEY, JSON.stringify(foodCache));
+  } catch {}
+}
+
+function renderFoodList() {
+  if (!glossaryFoodListEl) return;
+  if (glossaryCountFoodEl) {
+    glossaryCountFoodEl.textContent = String(foodCache.length);
+  }
+  const q = refineFilterEl.value.trim();
+  const visible = foodCache.filter((f) => fuzzyMatches(f, q));
+  glossaryFoodListEl.innerHTML = '';
+  if (visible.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent =
+      foodCache.length === 0
+        ? 'No food items yet — add dishes, snacks, or drinks above.'
+        : 'No food items match your search.';
+    glossaryFoodListEl.appendChild(empty);
+    return;
+  }
+
+  for (const item of visible) {
+    const chip = document.createElement('span');
+    chip.className = 'alias-chip';
+
+    const labelBtn = document.createElement('button');
+    labelBtn.type = 'button';
+    labelBtn.className = 'alias-label-btn';
+    labelBtn.title = 'Click to edit food item';
+    labelBtn.textContent = item;
+    labelBtn.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'alias-edit-input';
+      input.value = item;
+      const commit = () => {
+        const next = input.value.trim();
+        if (next && next !== item) {
+          const idx = foodCache.indexOf(item);
+          if (idx !== -1) foodCache[idx] = next;
+          saveFood();
+          renderFoodList();
+          renderRefineList();
+          showToast(`Updated food "${item}" → "${next}"`);
+        } else {
+          renderFoodList();
+        }
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        else if (e.key === 'Escape') renderFoodList();
+      });
+      input.addEventListener('blur', commit);
+      chip.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'alias-remove-btn';
+    delBtn.textContent = '×';
+    delBtn.title = `Delete "${item}"`;
+    delBtn.addEventListener('click', () => {
+      foodCache = foodCache.filter((f) => f !== item);
+      saveFood();
+      renderFoodList();
+      renderRefineList();
+      showToast(`Deleted "${item}" from Food`);
+    });
+
+    chip.append(labelBtn, delBtn);
+    glossaryFoodListEl.appendChild(chip);
+  }
+}
+
 function setGlossaryTab(tab) {
   activeGlossaryTab = tab;
   for (const btn of glossaryTabButtons) {
@@ -826,10 +922,12 @@ function setGlossaryTab(tab) {
   }
   if (nodesSubfiltersEl) nodesSubfiltersEl.hidden = tab !== 'nodes';
   if (refineNodeListEl) refineNodeListEl.hidden = tab !== 'nodes';
+  if (glossaryPanelFoodEl) glossaryPanelFoodEl.hidden = tab !== 'food';
   if (glossaryPanelCommonEl) glossaryPanelCommonEl.hidden = tab !== 'common';
   if (glossaryPanelConnectorsEl) glossaryPanelConnectorsEl.hidden = tab !== 'connectors';
   if (glossaryPanelPermanentEl) glossaryPanelPermanentEl.hidden = tab !== 'permanent';
   renderRefineList();
+  renderFoodList();
   renderDictionaryLists();
   renderStandardEdgesList();
 }
@@ -1905,11 +2003,12 @@ function renderRefineList() {
   const filter = refineFilterEl.value.trim();
   const commonSet = new Set(commonWordsCache.map((w) => w.toLowerCase()));
   const connectorSet = new Set(customConnectorsCache.map((c) => c.phrase.toLowerCase()));
+  const foodSet = new Set(foodCache.map((f) => f.toLowerCase()));
   const profileIds = new Set(LOVER_PROFILES.map((p) => p.id.toLowerCase()));
   const visibleNodesPool = nodesCache.filter((node) => {
     if (profileIds.has(node.id.toLowerCase())) return false;
     const t = node.title.trim().toLowerCase();
-    return !commonSet.has(t) && !connectorSet.has(t);
+    return !commonSet.has(t) && !connectorSet.has(t) && !foodSet.has(t);
   });
 
   const aliasCount = visibleNodesPool.reduce((sum, n) => sum + (n.aliases?.length || 0), 0);
@@ -3490,10 +3589,27 @@ postTextEl.addEventListener('scroll', () => {
 linkSearchEl.addEventListener('input', refreshSuggestions);
 refineFilterEl.addEventListener('input', () => {
   renderRefineList();
+  renderFoodList();
   renderPlacesList();
   renderDictionaryLists();
   renderStandardEdgesList();
 });
+
+if (addFoodFormEl) {
+  addFoodFormEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = glossaryFoodInputEl.value.trim();
+    if (!val) return;
+    if (!foodCache.some((f) => f.toLowerCase() === val.toLowerCase())) {
+      foodCache.push(val);
+      saveFood();
+      renderFoodList();
+      renderRefineList();
+      showToast(`Added "${val}" to Food`);
+    }
+    glossaryFoodInputEl.value = '';
+  });
+}
 
 if (addPlaceFormEl) {
   addPlaceFormEl.addEventListener('submit', (e) => {
@@ -4036,7 +4152,9 @@ async function init() {
   await apiListCustomConnectors();
   await apiListStandardEdges();
   loadPlaces();
+  loadFood();
   renderPlacesList();
+  renderFoodList();
   renderDictionaryLists();
   renderStandardEdgesList();
   if (invoke) {
