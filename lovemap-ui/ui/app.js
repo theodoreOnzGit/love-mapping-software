@@ -38,7 +38,14 @@ const viewLovemap = document.getElementById('view-lovemap');
 const lovemapOverviewStatsEl = document.getElementById('lovemap-overview-stats');
 const viewProfile = document.getElementById('view-profile');
 const viewPlaces = document.getElementById('view-places');
+const viewActivities = document.getElementById('view-activities');
 const viewRefine = document.getElementById('view-refine');
+const activitiesCountBadgeEl = document.getElementById('activities-count-badge');
+const addActivityFormEl = document.getElementById('add-activity-form');
+const activityTitleInputEl = document.getElementById('activity-title-input');
+const activityCategorySelectEl = document.getElementById('activity-category-select');
+const activityCatButtons = Array.from(document.querySelectorAll('.activity-cat-pill'));
+const activitiesGridListEl = document.getElementById('activities-grid-list');
 const profileGridEl = document.getElementById('profile-grid');
 const aliasCountBadge = document.getElementById('alias-count-badge');
 
@@ -166,6 +173,7 @@ let standardEdgesCache = [];
 let placesCache = []; // [{ name, category: 'area'|'shop'|'park'|'chain', areas: string[] }]
 let foodCache = []; // string[]
 let activePlaceCategory = 'all';
+let activeActivityCategory = 'all';
 let draggedPlaceName = null;
 let attachedNodes = [];
 let localPosts = [];
@@ -967,8 +975,175 @@ function renderAllCategoryLists() {
   }
 }
 
+const ACTIVITY_CATEGORY_LABELS = {
+  hobby: 'Hobby',
+  movie: 'Movie',
+  game: 'Game / Board Game',
+  food: 'Food',
+};
+
+function renderActivitiesGrid() {
+  if (!activitiesGridListEl) return;
+  const activityNodes = nodesCache.filter((n) => ACTIVITY_CATEGORY_LABELS[n.category]);
+  if (activitiesCountBadgeEl) {
+    activitiesCountBadgeEl.textContent = String(activityNodes.length);
+  }
+  const visible = activityNodes.filter(
+    (n) => activeActivityCategory === 'all' || n.category === activeActivityCategory
+  );
+  activitiesGridListEl.innerHTML = '';
+  if (visible.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent =
+      activityNodes.length === 0
+        ? 'No activities yet — add a hobby, movie, game, or food above.'
+        : 'No activities in this category yet.';
+    activitiesGridListEl.appendChild(empty);
+    return;
+  }
+
+  const photos = loadPlacePhotos();
+  for (const node of visible) {
+    const card = document.createElement('div');
+    card.className = 'place-card';
+
+    const catBadge = document.createElement('span');
+    catBadge.className = 'profile-role-badge';
+    catBadge.textContent = ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity';
+
+    const photoKey = `activity:${node.id}`;
+    const photoZone = document.createElement('div');
+    photoZone.className = 'profile-photo-zone';
+    photoZone.title = 'Drop a photo here or click to upload';
+
+    const savedPhoto = photos[photoKey];
+    if (savedPhoto) {
+      const img = document.createElement('img');
+      img.className = 'profile-photo-img';
+      img.src = savedPhoto;
+      img.alt = `${node.title} photo`;
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'profile-photo-clear';
+      clearBtn.textContent = '×';
+      clearBtn.title = 'Remove photo';
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        savePlacePhoto(photoKey, null);
+        renderActivitiesGrid();
+      });
+      photoZone.append(img, clearBtn);
+    } else {
+      photoZone.textContent = 'Drop photo or click';
+    }
+
+    const photoInput = document.createElement('input');
+    photoInput.type = 'file';
+    photoInput.accept = 'image/*';
+    photoInput.hidden = true;
+    photoInput.addEventListener('change', () => {
+      const file = photoInput.files?.[0];
+      photoInput.value = '';
+      readImageFileAsDataUrl(file, (dataUrl) => {
+        savePlacePhoto(photoKey, dataUrl);
+        renderActivitiesGrid();
+        showToast(`Updated photo for "${node.title}"`);
+      });
+    });
+
+    photoZone.addEventListener('click', () => photoInput.click());
+    photoZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      photoZone.classList.add('is-drop-target');
+    });
+    photoZone.addEventListener('dragleave', () => {
+      photoZone.classList.remove('is-drop-target');
+    });
+    photoZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      photoZone.classList.remove('is-drop-target');
+      const file = e.dataTransfer?.files?.[0];
+      readImageFileAsDataUrl(file, (dataUrl) => {
+        savePlacePhoto(photoKey, dataUrl);
+        renderActivitiesGrid();
+        showToast(`Updated photo for "${node.title}"`);
+      });
+    });
+
+    const footer = document.createElement('div');
+    footer.className = 'place-card-footer';
+
+    const labelBtn = document.createElement('button');
+    labelBtn.type = 'button';
+    labelBtn.className = 'alias-label-btn';
+    labelBtn.title = 'Click to rename activity';
+    labelBtn.textContent = node.title;
+    labelBtn.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'alias-edit-input';
+      input.value = node.title;
+      const commit = async () => {
+        const next = input.value.trim();
+        if (next && next !== node.title) {
+          await apiUpdateNode(node.id, next, node.summary || '');
+          showToast(`Renamed "${node.title}" → "${next}"`);
+        } else {
+          renderActivitiesGrid();
+        }
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        else if (e.key === 'Escape') renderActivitiesGrid();
+      });
+      input.addEventListener('blur', commit);
+      labelBtn.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+
+    const stdBtn = document.createElement('button');
+    stdBtn.type = 'button';
+    stdBtn.className = 'map-edge-custom-btn';
+    stdBtn.textContent = '★ Std';
+    stdBtn.title = `Save "${node.title}" to standard glossary (standard.toml)`;
+    stdBtn.addEventListener('click', async () => {
+      const ok = await apiPromoteToStandard(
+        node.category,
+        node.title,
+        ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity'
+      );
+      showToast(
+        ok ? `Saved "${node.title}" to standard.toml` : `"${node.title}" is already in standard.toml`
+      );
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'alias-remove-btn';
+    delBtn.textContent = '×';
+    delBtn.title = `Return "${node.title}" to unsorted Glossary`;
+    delBtn.addEventListener('click', async () => {
+      await apiSetNodeCategory(node.id, 'unsorted');
+      showToast(`Returned "${node.title}" to unsorted Glossary`);
+    });
+
+    const rightBtns = document.createElement('div');
+    rightBtns.style.display = 'inline-flex';
+    rightBtns.style.alignItems = 'center';
+    rightBtns.style.gap = '0.2rem';
+    rightBtns.append(stdBtn, delBtn);
+
+    footer.append(labelBtn, rightBtns);
+    card.append(catBadge, photoZone, photoInput, footer);
+    activitiesGridListEl.appendChild(card);
+  }
+}
+
 function renderFoodList() {
   renderAllCategoryLists();
+  renderActivitiesGrid();
 }
 
 function setGlossaryTab(tab) {
@@ -3637,6 +3812,7 @@ function setActiveTab(name) {
   if (viewLovemap) viewLovemap.hidden = name !== 'lovemap';
   if (viewProfile) viewProfile.hidden = name !== 'profile';
   if (viewPlaces) viewPlaces.hidden = name !== 'places';
+  if (viewActivities) viewActivities.hidden = name !== 'activities';
   viewRefine.hidden = name !== 'refine';
   for (const btn of tabButtons) {
     const active = btn.dataset.tab === name;
@@ -3652,6 +3828,8 @@ function setActiveTab(name) {
     renderProfileView();
   } else if (name === 'places') {
     renderPlacesList();
+  } else if (name === 'activities') {
+    renderActivitiesGrid();
   } else {
     refreshSuggestions();
   }
@@ -3725,6 +3903,37 @@ if (addPlaceFormEl) {
       showToast(`Added ${PLACE_CATEGORY_LABELS[category] || 'Place'} "${val}"`);
     }
     glossaryPlaceInputEl.value = '';
+  });
+}
+
+if (addActivityFormEl) {
+  addActivityFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = activityTitleInputEl.value.trim();
+    const cat = activityCategorySelectEl?.value || 'hobby';
+    if (!val) return;
+    const existing = nodesCache.find((n) => n.title.toLowerCase() === val.toLowerCase());
+    if (existing) {
+      await apiSetNodeCategory(existing.id, cat);
+      showToast(`Moved "${existing.title}" to ${ACTIVITY_CATEGORY_LABELS[cat] || 'Activities'}`);
+    } else {
+      const candidate = buildNodeFromHashtag(val);
+      candidate.title = val;
+      candidate.category = cat;
+      await apiAddNode(candidate);
+      showToast(`Added "${val}" to ${ACTIVITY_CATEGORY_LABELS[cat] || 'Activities'}`);
+    }
+    activityTitleInputEl.value = '';
+  });
+}
+
+for (const btn of activityCatButtons) {
+  btn.addEventListener('click', () => {
+    activeActivityCategory = btn.dataset.activityCat || 'all';
+    for (const other of activityCatButtons) {
+      other.classList.toggle('active', other === btn);
+    }
+    renderActivitiesGrid();
   });
 }
 
