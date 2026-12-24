@@ -2232,6 +2232,39 @@ function renderAttached() {
   renderComposerMap();
 }
 
+function renderCompoundTagsInAttached() {
+  if (!attachedEl) return;
+  for (const old of attachedEl.querySelectorAll('.pill-compound')) {
+    old.remove();
+  }
+  for (const [key, meta] of compoundNodesMeta.entries()) {
+    if (!meta.isTopLevel) continue;
+    const pill = document.createElement('span');
+    pill.className = 'pill pill-compound';
+    pill.style.borderColor = '#fabd2f';
+    pill.style.color = '#fabd2f';
+    pill.title = `Solidified ${meta.kind} compound tag (${meta.parts.length} parts)`;
+
+    const label = document.createElement('span');
+    label.textContent = `⛓ ${meta.label}`;
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'pill-remove';
+    removeBtn.setAttribute('aria-label', `Un-solidify ${meta.label}`);
+    removeBtn.textContent = '×';
+    removeBtn.addEventListener('click', () => {
+      if (typeof meta.lastEdgeIdx === 'number' && meta.lastEdgeIdx >= 0) {
+        pendingEdges.splice(meta.lastEdgeIdx, 1);
+      }
+      renderComposerMap();
+    });
+
+    pill.append(label, removeBtn);
+    attachedEl.appendChild(pill);
+  }
+}
+
 function restoreComposerHome() {
   if (composerCardEl && composerHomeMarker.parentNode) {
     composerHomeMarker.parentNode.insertBefore(composerCardEl, composerHomeMarker.nextSibling);
@@ -3610,9 +3643,14 @@ function renderComposerMap() {
     activeSentenceIdx,
   } = computeProgressiveDraftMap(baseItems);
 
-  // Compositional bottom-up solidification:
-  // Each confirmed edge in `pendingEdges` solidifies its two endpoints into one compound node
-  // (e.g. I + with + Elishah -> "I with Elishah", then + went + movies -> "I with Elishah went movies").
+  // Keep graph nodes separate in the Live Map!
+  // Fold confirmed `pendingEdges` into solidified compound tags displayed in the Tags bar.
+  const items = baseItems;
+  const activeKeys = new Set(items.map((i) => i.key));
+  pendingEdges = pendingEdges.filter(
+    (e) => activeKeys.has(e.from) && activeKeys.has(e.to)
+  );
+
   const workingItems = new Map(baseItems.map((i) => [i.key, i]));
   const redirectMap = new Map();
   const resolveKey = (k) => {
@@ -3625,7 +3663,6 @@ function renderComposerMap() {
     return cur;
   };
   compoundNodesMeta.clear();
-  const solidifiedEdgeIndices = new Set();
 
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
     const e = pendingEdges[idx];
@@ -3674,6 +3711,10 @@ function renderComposerMap() {
       },
     ];
 
+    // Mark any consumed sub-compound as no longer top-level
+    if (compoundNodesMeta.has(fromKey)) compoundNodesMeta.get(fromKey).isTopLevel = false;
+    if (compoundNodesMeta.has(toKey)) compoundNodesMeta.get(toKey).isTopLevel = false;
+
     compoundNodeLabels.set(compoundKey, compoundLabel);
     compoundNodesMeta.set(compoundKey, {
       label: compoundLabel,
@@ -3681,14 +3722,10 @@ function renderComposerMap() {
       edges: compoundEdges,
       kind: compoundKind,
       lastEdgeIdx: idx,
+      isTopLevel: true,
     });
     redirectMap.set(fromKey, compoundKey);
     redirectMap.set(toKey, compoundKey);
-    solidifiedEdgeIndices.add(idx);
-
-    const sIdxA = itemSentenceIdx.has(fromKey) ? itemSentenceIdx.get(fromKey) : 0;
-    const sIdxB = itemSentenceIdx.has(toKey) ? itemSentenceIdx.get(toKey) : 0;
-    itemSentenceIdx.set(compoundKey, Math.min(sIdxA, sIdxB));
 
     workingItems.delete(fromKey);
     workingItems.delete(toKey);
@@ -3705,33 +3742,14 @@ function renderComposerMap() {
     });
   }
 
-  const items = [...workingItems.values()];
-  const activeKeys = new Set(items.map((i) => i.key));
+  renderCompoundTagsInAttached();
 
-  // Rewrite proposed edges to point to solidified compound nodes and drop internal self-loops
-  const proposedEdges = [];
-  const seenRewritten = new Set();
-  for (const e of rawProposedEdges) {
-    const nextFrom = resolveKey(e.from);
-    const nextTo = resolveKey(e.to);
-    if (nextFrom === nextTo) continue;
-    if (!activeKeys.has(nextFrom) || !activeKeys.has(nextTo)) continue;
-    const pk = edgePairKey(nextFrom, nextTo);
-    if (seenRewritten.has(pk) || dismissedProposedEdges.has(pk)) continue;
-    seenRewritten.add(pk);
-    proposedEdges.push({ ...e, from: nextFrom, to: nextTo, pairKey: pk });
-  }
-
+  const proposedEdges = rawProposedEdges;
   const labelByKey = new Map(items.map((i) => [i.key, i.label]));
   const connectedConfirmedNodes = new Set();
-  for (const item of items) {
-    if (item.isCompound) connectedConfirmedNodes.add(item.key);
-  }
-  for (let idx = 0; idx < pendingEdges.length; idx += 1) {
-    if (solidifiedEdgeIndices.has(idx)) continue;
-    const e = pendingEdges[idx];
-    connectedConfirmedNodes.add(resolveKey(e.from));
-    connectedConfirmedNodes.add(resolveKey(e.to));
+  for (const e of pendingEdges) {
+    connectedConfirmedNodes.add(e.from);
+    connectedConfirmedNodes.add(e.to);
   }
 
   let hiddenNodeCount = 0;
@@ -3900,7 +3918,6 @@ function renderComposerMap() {
   // Combine confirmed edges + active (non-dimmed) auto-proposed edges for rendering
   const allEdges = [];
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
-    if (solidifiedEdgeIndices.has(idx)) continue;
     allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
   }
   for (const prop of proposedEdges) {
