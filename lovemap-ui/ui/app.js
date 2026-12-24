@@ -287,6 +287,7 @@ let postLocalAliasesById = {}; // { [postId]: [{ tag, targetNodeId }] }
 let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
 let compoundNodeLabels = new Map(); // compoundKey -> "Elishah's home"
+let compoundNodesMeta = new Map(); // compoundKey -> { label, parts, edges, kind, lastEdgeIdx }
 let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let selectedPlaces = []; // Gmail/Outlook-style place chips
@@ -3609,80 +3610,105 @@ function renderComposerMap() {
     activeSentenceIdx,
   } = computeProgressiveDraftMap(baseItems);
 
-  // Solidify CONFIRMED `belongs_to` pairs into a single compound noun on the Live Map
-  // (e.g. click ✓ on Elishah -> belongs_to -> home -> becomes "Elishah's home")
-  const baseLabelByKey = new Map(baseItems.map((i) => [i.key, i.label]));
+  // Compositional bottom-up solidification:
+  // Each confirmed edge in `pendingEdges` solidifies its two endpoints into one compound node
+  // (e.g. I + with + Elishah -> "I with Elishah", then + went + movies -> "I with Elishah went movies").
+  const workingItems = new Map(baseItems.map((i) => [i.key, i]));
   const redirectMap = new Map();
-  const compoundItems = [];
-  const consumedKeys = new Set();
-
-  const belongsJoins = [];
-  for (const e of pendingEdges) {
-    if (e.kind === 'belongs_to' && baseKeys.has(e.from) && baseKeys.has(e.to)) {
-      belongsJoins.push({
-        from: e.from,
-        to: e.to,
-        bridge: e.bridge || '',
-        pairKey: edgePairKey(e.from, e.to),
-      });
+  const resolveKey = (k) => {
+    let cur = k;
+    const seen = new Set();
+    while (redirectMap.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = redirectMap.get(cur);
     }
-  }
+    return cur;
+  };
+  compoundNodesMeta.clear();
+  const solidifiedEdgeIndices = new Set();
 
-  for (const join of belongsJoins) {
-    if (consumedKeys.has(join.from) || consumedKeys.has(join.to)) continue;
-    const isReverse = /\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of)\b/i.test(join.bridge || '');
-    const ownerKey = isReverse ? join.to : join.from;
-    const thingKey = isReverse ? join.from : join.to;
-    const ownerLabel = baseLabelByKey.get(ownerKey) || ownerKey;
-    const thingLabel = baseLabelByKey.get(thingKey) || thingKey;
-    const compoundKey = `compound:${ownerKey}::${thingKey}`;
-    const compoundLabel = `${ownerLabel}'s ${thingLabel}`;
+  for (let idx = 0; idx < pendingEdges.length; idx += 1) {
+    const e = pendingEdges[idx];
+    if (e.kind === 'alias_of') continue;
+    const fromKey = resolveKey(e.from);
+    const toKey = resolveKey(e.to);
+    if (fromKey === toKey || !workingItems.has(fromKey) || !workingItems.has(toKey)) continue;
+
+    const fromItem = workingItems.get(fromKey);
+    const toItem = workingItems.get(toKey);
+    let compoundLabel;
+    let compoundKind = 'event';
+    if (e.kind === 'belongs_to') {
+      const isReverse = /\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of)\b/i.test(
+        e.bridge || ''
+      );
+      const ownerItem = isReverse ? toItem : fromItem;
+      const thingItem = isReverse ? fromItem : toItem;
+      compoundLabel = `${ownerItem.label}'s ${thingItem.label}`;
+      compoundKind = 'possessive';
+    } else if (e.note && /^(with|and|&)$/i.test(e.note.trim())) {
+      compoundLabel = `${fromItem.label} ${e.note.trim()} ${toItem.label}`;
+      compoundKind = 'group';
+    } else {
+      const connText = e.note ? e.note.trim() : e.kind.replace(/_/g, ' ');
+      const modPrefix = e.modality && e.modality !== 'fact' ? `${e.modality} ` : '';
+      compoundLabel = `${fromItem.label} ${modPrefix}${connText} ${toItem.label}`;
+      compoundKind = 'event';
+    }
+
+    const compoundKey = `compound:${idx}:${fromKey}::${toKey}`;
+    const parts = [
+      ...(fromItem.parts || [fromItem.key]),
+      ...(toItem.parts || [toItem.key]),
+    ];
+    const compoundEdges = [
+      ...(fromItem.compoundEdges || []),
+      ...(toItem.compoundEdges || []),
+      {
+        from: fromItem.key,
+        to: toItem.key,
+        kind: e.kind,
+        modality: e.modality || 'fact',
+        note: e.note || null,
+        citation: null,
+      },
+    ];
+
     compoundNodeLabels.set(compoundKey, compoundLabel);
-    redirectMap.set(join.from, compoundKey);
-    redirectMap.set(join.to, compoundKey);
-    consumedKeys.add(join.from);
-    consumedKeys.add(join.to);
-    const sIdxA = itemSentenceIdx.has(join.from) ? itemSentenceIdx.get(join.from) : 0;
-    const sIdxB = itemSentenceIdx.has(join.to) ? itemSentenceIdx.get(join.to) : 0;
+    compoundNodesMeta.set(compoundKey, {
+      label: compoundLabel,
+      parts,
+      edges: compoundEdges,
+      kind: compoundKind,
+      lastEdgeIdx: idx,
+    });
+    redirectMap.set(fromKey, compoundKey);
+    redirectMap.set(toKey, compoundKey);
+    solidifiedEdgeIndices.add(idx);
+
+    const sIdxA = itemSentenceIdx.has(fromKey) ? itemSentenceIdx.get(fromKey) : 0;
+    const sIdxB = itemSentenceIdx.has(toKey) ? itemSentenceIdx.get(toKey) : 0;
     itemSentenceIdx.set(compoundKey, Math.min(sIdxA, sIdxB));
-    compoundItems.push({
+
+    workingItems.delete(fromKey);
+    workingItems.delete(toKey);
+    workingItems.set(compoundKey, {
       key: compoundKey,
       id: compoundKey,
       label: compoundLabel,
-      source: 'compound',
+      source: compoundKind,
       isHashtag: false,
       isCompound: true,
-      parts: [join.from, join.to],
-      pairKey: join.pairKey,
+      parts,
+      compoundEdges,
+      lastEdgeIdx: idx,
     });
   }
 
-  const items = [
-    ...baseItems.filter((i) => !consumedKeys.has(i.key)),
-    ...compoundItems,
-  ];
+  const items = [...workingItems.values()];
   const activeKeys = new Set(items.map((i) => i.key));
-  const resolveKey = (k) => redirectMap.get(k) || k;
 
-  // Keep valid pendingEdges (including edges targeting newly formed compound nodes)
-  pendingEdges = pendingEdges
-    .map((e) => {
-      if (e.kind === 'belongs_to' && consumedKeys.has(e.from) && consumedKeys.has(e.to)) {
-        return e; // keep underlying belongs_to join
-      }
-      const nextFrom = resolveKey(e.from);
-      const nextTo = resolveKey(e.to);
-      if (nextFrom === nextTo) return null;
-      return { ...e, from: nextFrom, to: nextTo };
-    })
-    .filter(
-      (e) =>
-        e &&
-        ((e.kind === 'belongs_to' && consumedKeys.has(e.from) && consumedKeys.has(e.to)) ||
-          (activeKeys.has(e.from) && activeKeys.has(e.to)))
-    );
-
-  // Rewrite proposed edges to point to compound nodes and drop internal belongs_to self-loops
+  // Rewrite proposed edges to point to solidified compound nodes and drop internal self-loops
   const proposedEdges = [];
   const seenRewritten = new Set();
   for (const e of rawProposedEdges) {
@@ -3698,10 +3724,14 @@ function renderComposerMap() {
 
   const labelByKey = new Map(items.map((i) => [i.key, i.label]));
   const connectedConfirmedNodes = new Set();
-  for (const e of pendingEdges) {
-    if (e.kind === 'belongs_to' && consumedKeys.has(e.from) && consumedKeys.has(e.to)) continue;
-    connectedConfirmedNodes.add(e.from);
-    connectedConfirmedNodes.add(e.to);
+  for (const item of items) {
+    if (item.isCompound) connectedConfirmedNodes.add(item.key);
+  }
+  for (let idx = 0; idx < pendingEdges.length; idx += 1) {
+    if (solidifiedEdgeIndices.has(idx)) continue;
+    const e = pendingEdges[idx];
+    connectedConfirmedNodes.add(resolveKey(e.from));
+    connectedConfirmedNodes.add(resolveKey(e.to));
   }
 
   let hiddenNodeCount = 0;
@@ -3756,13 +3786,12 @@ function renderComposerMap() {
       splitBtn.type = 'button';
       splitBtn.className = 'pill-remove';
       splitBtn.textContent = '×';
-      splitBtn.title = `Split "${item.label}" back into separate nodes`;
+      splitBtn.title = `Un-solidify "${item.label}" back into separate nodes`;
       splitBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        dismissedProposedEdges.add(item.pairKey);
-        pendingEdges = pendingEdges.filter(
-          (edge) => !(edge.kind === 'belongs_to' && edgePairKey(edge.from, edge.to) === item.pairKey)
-        );
+        if (typeof item.lastEdgeIdx === 'number' && item.lastEdgeIdx >= 0) {
+          pendingEdges.splice(item.lastEdgeIdx, 1);
+        }
         renderComposerMap();
       });
       el.appendChild(splitBtn);
@@ -3871,11 +3900,8 @@ function renderComposerMap() {
   // Combine confirmed edges + active (non-dimmed) auto-proposed edges for rendering
   const allEdges = [];
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
-    const pe = pendingEdges[idx];
-    if (pe.kind === 'belongs_to' && consumedKeys.has(pe.from) && consumedKeys.has(pe.to)) {
-      continue;
-    }
-    allEdges.push({ ...pe, confirmed: true, dimmed: false, confirmedIdx: idx });
+    if (solidifiedEdgeIndices.has(idx)) continue;
+    allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
   }
   for (const prop of proposedEdges) {
     if (confirmedPairs.has(prop.pairKey)) continue;
@@ -4889,34 +4915,25 @@ postBtnEl.addEventListener('click', async () => {
       }
       continue;
     }
-    // Materialize any compound node (e.g. "Elishah's home") into a typed Compound node before saving the edge
+    // Materialize any compound node (e.g. "Elishah's home", "I with Elishah went movies") into a typed Compound node
     let resolvedFrom = edge.from;
     let resolvedTo = edge.to;
     for (const key of [resolvedFrom, resolvedTo]) {
       if (String(key).startsWith('compound:')) {
-        const label = compoundNodeLabels.get(key) || key.replace(/^compound:/, '').replace(/::/g, "'s ");
-        const [owner, member] = String(key).replace(/^compound:/, '').split('::');
+        const meta = compoundNodesMeta.get(key);
+        const label = meta?.label || compoundNodeLabels.get(key) || key;
         const slug = slugify(label);
         if (slug && !nodeById(slug)) {
           await apiAddNode({
             id: slug,
             title: label,
             aliases: [],
-            summary: 'Compound noun',
+            summary: 'Compound node',
             category: 'compound',
             compound: {
-              parts: [owner || '', member || ''].filter(Boolean),
-              edges: [
-                {
-                  from: owner || '',
-                  to: member || '',
-                  kind: 'belongs_to',
-                  modality: 'fact',
-                  note: null,
-                  citations: [],
-                },
-              ],
-              kind: 'possessive',
+              parts: meta?.parts || [],
+              edges: meta?.edges || [],
+              kind: meta?.kind || 'event',
             },
           });
         }
