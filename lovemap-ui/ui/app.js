@@ -4056,14 +4056,19 @@ function renderComposerMap() {
     if (solidifiedEdgeIndices.has(idx)) continue;
     allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
   }
+  // Show at most 3 unconfirmed suggested connections at a time;
+  // as you confirm (✓) or dismiss (×) one, the next suggestion appears instantly.
+  let proposedShown = 0;
   for (const prop of proposedEdges) {
     if (confirmedPairs.has(prop.pairKey)) continue;
-    if (prop.sentenceIdx > activeSentenceIdx) continue;
+    if (prop.sentenceIdx > activeSentenceIdx && proposedShown > 0) continue;
+    if (proposedShown >= 3) break;
     allEdges.push({
       ...prop,
       confirmed: false,
       dimmed: false,
     });
+    proposedShown += 1;
   }
 
   if (hiddenNodeCount > 0) {
