@@ -11,7 +11,7 @@ Core principles that govern every change:
 - **Human authors the meaning; software removes the bookkeeping.** Never introduce runtime LLM dependencies into `kg-core` or `kg-lsp`. Suggestions, matching, validation, and highlighting must remain fast, deterministic, and inspectable.
 - **Tension–Release ontology (ADR-03).** Relationships are categorized into **Stage** (static structure), **Tension** (causes, risks, contradictions, negative constraints), and **Release** (evidence, mitigations, solutions). Preserve negative-constraint checks (`UnknownNode`, `AsymmetryViolation`, `CycleDetected`, `ForbiddenProperty`).
 - **Low-memory & cross-platform portability (ADR-01, ADR-02).** Target ~10–30 MB RAM across Windows (PowerShell), Linux (Arch/Ubuntu), macOS, and Android/Termux. Prefer flat `Vec` storage with lazy filtering over eager adjacency hash maps unless profiling proves otherwise.
-- **Privacy & license hygiene (ADR-11, ADR-14).** The project is licensed under **AGPL-3.0-or-later**. Never vendor non-commercial (CC-BY-NC, etc.) dictionaries or datasets. Keep public-facing site/template code cleanly separated from private, locally encrypted love-map data.
+- **Privacy & license hygiene (ADR-11, ADR-14).** The project is licensed under **AGPL-3.0-or-later**. Never vendor non-commercial (CC-BY-NC, etc.) dictionaries or datasets. Keep public-facing site/template code cleanly separated from private, locally encrypted love-map data. **Never include personal/private names, addresses, or real user data in source code, comments, commit messages, or tests** — always use generic placeholders (e.g., `"Alice"`, `"Bob"`, `"home"`).
 
 ## 2. Repository Structure
 

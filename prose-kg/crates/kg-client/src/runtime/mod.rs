@@ -1930,4 +1930,103 @@ summary = "Course"
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn update_post_persists_nested_compound_nodes_and_edges() {
+        let dir = std::env::temp_dir().join(format!(
+            "kg_client_nested_compound_{}",
+            std::process::id()
+        ));
+        let pack_path = dir.join("packs").join("personal.toml");
+        let _ = fs::remove_dir_all(&dir);
+
+        {
+            let rt = ClientRuntime::start_with_pack_file(pack_path.clone());
+            // 1. Seed base nodes & create initial post
+            assert!(rt.handle.add_node(Node::new(
+                "alice".to_string(),
+                "Alice".to_string(),
+                Vec::new(),
+                String::new(),
+            )));
+            assert!(rt.handle.add_node(Node::new(
+                "home".to_string(),
+                "home".to_string(),
+                Vec::new(),
+                String::new(),
+            )));
+            assert!(rt.handle.add_node(Node::new(
+                "yesterday".to_string(),
+                "yesterday".to_string(),
+                Vec::new(),
+                String::new(),
+            )));
+            rt.handle.create_post(MemoryPost {
+                id: "post-1".to_string(),
+                text: "I went to Alice's home.".to_string(),
+                media: Vec::new(),
+                date_label: Some("2026-12-24".to_string()),
+                place_label: None,
+                visibility: Visibility::Private,
+                linked_nodes: vec!["alice".to_string(), "home".to_string()],
+            });
+
+            // 2. Confirm 1st-level belongs_to edge + materialize compound node + 2nd-level nested edge
+            let belongs_edge = Edge {
+                from: "home".to_string(),
+                to: "alice".to_string(),
+                kind: kg_core::model::EdgeKind::BelongsTo,
+                modality: kg_core::model::Modality::Fact,
+                note: None,
+                citation: None,
+            };
+            assert!(rt.handle.add_edge(belongs_edge.clone()));
+
+            let compound_title =
+                kg_core::model::Compound::format_possessive("home", "Alice", None);
+            assert_eq!(compound_title, "Alice's home");
+            assert!(rt.handle.add_node(Node::new_compound(
+                "alices-home".to_string(),
+                compound_title,
+                vec!["home".to_string(), "alice".to_string()],
+                vec![belongs_edge],
+                kg_core::model::CompoundKind::Possessive,
+            )));
+
+            let nested_edge = Edge {
+                from: "alices-home".to_string(),
+                to: "yesterday".to_string(),
+                kind: kg_core::model::EdgeKind::RelatesTo,
+                modality: kg_core::model::Modality::Past,
+                note: Some("went".to_string()),
+                citation: None,
+            };
+            assert!(rt.handle.add_edge(nested_edge));
+
+            // 3. Update post text and assert it persists
+            assert!(rt.handle.update_post(
+                "post-1".to_string(),
+                "I went to Alice's home yesterday.".to_string(),
+            ));
+            let posts = rt.handle.list_posts();
+            assert_eq!(posts.len(), 1);
+            assert_eq!(posts[0].text, "I went to Alice's home yesterday.");
+        }
+
+        // 4. Reload from personal.toml and assert compound node + nested edge survived
+        let rt2 = ClientRuntime::start_with_pack_file(pack_path.clone());
+        let nodes = rt2.handle.list_nodes();
+        let compound = nodes
+            .iter()
+            .find(|n| n.id == "alices-home")
+            .expect("compound node should persist in personal.toml");
+        assert_eq!(compound.title, "Alice's home");
+        assert_eq!(compound.category, kg_core::model::NodeCategory::Compound);
+        assert!(compound.is_compound());
+        let meta = compound.compound.as_ref().expect("compound metadata");
+        assert_eq!(meta.parts, vec!["home", "alice"]);
+        assert_eq!(meta.edges.len(), 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
