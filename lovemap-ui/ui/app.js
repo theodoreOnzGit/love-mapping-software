@@ -4926,10 +4926,8 @@ postBtnEl.addEventListener('click', async () => {
     }
   }
 
-  const edgesToSave = [
-    ...pendingEdges,
-    ...proposedEdges.filter((p) => !confirmedPairs.has(p.pairKey)),
-  ];
+  // Only save connections the user explicitly confirmed (clicked ✓) or drew
+  const edgesToSave = [...pendingEdges];
 
   const savedUserEdges = [];
   for (const edge of edgesToSave) {
