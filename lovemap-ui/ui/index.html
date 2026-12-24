@@ -287,6 +287,15 @@
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="food">
               Food <span class="filter-count" id="glossary-count-food">0</span>
             </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="movie">
+              Movies <span class="filter-count" id="glossary-count-movie">0</span>
+            </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="game">
+              Games <span class="filter-count" id="glossary-count-game">0</span>
+            </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="hobby">
+              Hobbies <span class="filter-count" id="glossary-count-hobby">0</span>
+            </button>
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="common">
               Common Words <span class="filter-count" id="glossary-count-common">0</span>
             </button>
@@ -339,6 +348,57 @@
               <button type="submit" class="secondary-btn">Add</button>
             </form>
             <div id="glossary-food-list" class="alias-chips"></div>
+          </div>
+        </section>
+
+        <section id="glossary-panel-movie" class="card dictionary-card" aria-label="Movies" hidden>
+          <div class="dictionary-col">
+            <h3>Movies <span class="muted">films, shows, series</span></h3>
+            <form id="add-movie-form" class="add-alias-form">
+              <input
+                type="text"
+                id="glossary-movie-input"
+                class="add-alias-input"
+                list="glossary-alias-suggestions"
+                placeholder="+ Fuzzy find or add movie (e.g. Dune III)..."
+              />
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="glossary-movie-list" class="alias-chips"></div>
+          </div>
+        </section>
+
+        <section id="glossary-panel-game" class="card dictionary-card" aria-label="Games and Board Games" hidden>
+          <div class="dictionary-col">
+            <h3>Games / Board Games <span class="muted">video games, board games, card games</span></h3>
+            <form id="add-game-form" class="add-alias-form">
+              <input
+                type="text"
+                id="glossary-game-input"
+                class="add-alias-input"
+                list="glossary-alias-suggestions"
+                placeholder="+ Fuzzy find or add game (e.g. Catan, Mario Kart)..."
+              />
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="glossary-game-list" class="alias-chips"></div>
+          </div>
+        </section>
+
+        <section id="glossary-panel-hobby" class="card dictionary-card" aria-label="Hobbies" hidden>
+          <div class="dictionary-col">
+            <h3>Hobbies <span class="muted">activities, sports, crafts</span></h3>
+            <form id="add-hobby-form" class="add-alias-form">
+              <input
+                type="text"
+                id="glossary-hobby-input"
+                class="add-alias-input"
+                list="glossary-alias-suggestions"
+                placeholder="+ Fuzzy find or add hobby (e.g. hiking, baking)..."
+              />
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="glossary-hobby-list" class="alias-chips"></div>
           </div>
         </section>
 
