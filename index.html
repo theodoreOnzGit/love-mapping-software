@@ -350,6 +350,9 @@
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="hobby">
               Hobbies <span class="filter-count" id="glossary-count-hobby">0</span>
             </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="time">
+              Time <span class="filter-count" id="glossary-count-time">0</span>
+            </button>
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="common">
               Common Words <span class="filter-count" id="glossary-count-common">0</span>
             </button>
@@ -453,6 +456,23 @@
               <button type="submit" class="secondary-btn">Add</button>
             </form>
             <div id="glossary-hobby-list" class="alias-chips"></div>
+          </div>
+        </section>
+
+        <section id="glossary-panel-time" class="card dictionary-card" aria-label="Time words" hidden>
+          <div class="dictionary-col">
+            <h3>Time <span class="muted">relative time words with calendar picker</span></h3>
+            <form id="add-time-form" class="add-alias-form">
+              <input
+                type="text"
+                id="glossary-time-input"
+                class="add-alias-input"
+                list="glossary-alias-suggestions"
+                placeholder="+ Fuzzy find or add time word (e.g. yesterday, next week, anniversary)..."
+              />
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="glossary-time-list" class="alias-chips"></div>
           </div>
         </section>
 
