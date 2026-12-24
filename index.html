@@ -359,6 +359,9 @@
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="connectors">
               Connectors <span class="filter-count" id="glossary-count-connectors">0</span>
             </button>
+            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="modalities">
+              Modalities <span class="filter-count" id="glossary-count-modalities">0</span>
+            </button>
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="permanent">
               Permanent <span class="filter-count" id="glossary-count-permanent">0</span>
             </button>
@@ -517,6 +520,29 @@
               <button type="submit" class="secondary-btn">Add</button>
             </form>
             <div id="custom-connectors-list" class="alias-chips"></div>
+          </div>
+        </section>
+
+        <section id="glossary-panel-modalities" class="card dictionary-card" aria-label="Custom modalities" hidden>
+          <div class="dictionary-col">
+            <h3>Modalities &amp; Aliases <span class="muted">intent / past / negated / maybe</span></h3>
+            <form id="add-modality-form" class="add-alias-form">
+              <input
+                type="text"
+                id="modality-phrase-input"
+                class="add-alias-input"
+                placeholder="+ Add modality phrase or alias (e.g. going to, planning to)..."
+              />
+              <select id="modality-kind-select" class="connector-select" aria-label="Modality">
+                <option value="want">want / intent</option>
+                <option value="past">past</option>
+                <option value="negated">not / negated</option>
+                <option value="maybe">maybe</option>
+                <option value="fact">fact</option>
+              </select>
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div id="custom-modalities-list" class="alias-chips"></div>
           </div>
         </section>
 
