@@ -46,6 +46,7 @@ const addActivityFormEl = document.getElementById('add-activity-form');
 const activityTitleInputEl = document.getElementById('activity-title-input');
 const activityCategorySelectEl = document.getElementById('activity-category-select');
 const activityCatButtons = Array.from(document.querySelectorAll('.activity-cat-pill'));
+const promoteAllActivitiesBtnEl = document.getElementById('promote-all-activities-btn');
 const activitiesGridListEl = document.getElementById('activities-grid-list');
 const profileGridEl = document.getElementById('profile-grid');
 const aliasCountBadge = document.getElementById('alias-count-badge');
@@ -4152,6 +4153,27 @@ if (addPlaceFormEl) {
       showToast(`Added ${PLACE_CATEGORY_LABELS[category] || 'Place'} "${val}"`);
     }
     glossaryPlaceInputEl.value = '';
+  });
+}
+
+if (promoteAllActivitiesBtnEl) {
+  promoteAllActivitiesBtnEl.addEventListener('click', async () => {
+    const activityNodes = nodesCache.filter((n) => getNodeActivityCategories(n).length > 0);
+    if (activityNodes.length === 0) return;
+    let added = 0;
+    for (const node of activityNodes) {
+      const ok = await apiPromoteToStandard(
+        node.category,
+        node.title,
+        ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity'
+      );
+      if (ok) added += 1;
+    }
+    showToast(
+      added > 0
+        ? `Saved ${added} activit${added === 1 ? 'y' : 'ies'} to standard.toml`
+        : 'All activities are already in standard.toml'
+    );
   });
 }
 
