@@ -286,6 +286,7 @@ let postEdgesById = {}; // { [postId]: Edge[] }
 let postLocalAliasesById = {}; // { [postId]: [{ tag, targetNodeId }] }
 let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
+let compoundNodeLabels = new Map(); // compoundKey -> "Elishah's home"
 let dismissedProposedEdges = new Set(); // "from->to"
 let pendingAliasMerges = []; // [{ tag, targetNodeId }]
 let selectedPlaces = []; // Gmail/Outlook-style place chips
@@ -3407,6 +3408,7 @@ function computeProgressiveDraftMap(items) {
         kind: inferred.kind,
         modality: inferred.modality,
         note: inferred.note,
+        bridge,
         sentenceIdx: sIdx,
         pairKey,
       });
@@ -3590,8 +3592,8 @@ function updatePlaceSuggestions() {
 
 function renderComposerMap() {
   updatePlaceSuggestions();
-  const items = getDraftMapItems();
-  if (items.length === 0) {
+  const baseItems = getDraftMapItems();
+  if (baseItems.length === 0) {
     composerMapNodesEl.innerHTML =
       '<span class="muted">Type or add #hashtags to see your live map here...</span>';
     composerMapEdgesEl.innerHTML = '';
@@ -3599,21 +3601,111 @@ function renderComposerMap() {
     return;
   }
 
-  const activeKeys = new Set(items.map((i) => i.key));
-  pendingEdges = pendingEdges.filter(
-    (e) => activeKeys.has(e.from) && activeKeys.has(e.to)
-  );
-
+  const baseKeys = new Set(baseItems.map((i) => i.key));
   const {
     itemSentenceIdx,
-    proposedEdges,
+    proposedEdges: rawProposedEdges,
     confirmedPairs,
     activeSentenceIdx,
-  } = computeProgressiveDraftMap(items);
+  } = computeProgressiveDraftMap(baseItems);
+
+  // Join `belongs_to` pairs into a single compound noun on the Live Map (e.g. "Elishah's home")
+  const baseLabelByKey = new Map(baseItems.map((i) => [i.key, i.label]));
+  const redirectMap = new Map();
+  const compoundItems = [];
+  const consumedKeys = new Set();
+
+  const belongsJoins = [];
+  for (const e of pendingEdges) {
+    if (e.kind === 'belongs_to' && baseKeys.has(e.from) && baseKeys.has(e.to)) {
+      belongsJoins.push({ from: e.from, to: e.to, bridge: e.bridge || '', pairKey: edgePairKey(e.from, e.to) });
+    }
+  }
+  for (const e of rawProposedEdges) {
+    const pk = e.pairKey || edgePairKey(e.from, e.to);
+    if (
+      e.kind === 'belongs_to' &&
+      !dismissedProposedEdges.has(pk) &&
+      baseKeys.has(e.from) &&
+      baseKeys.has(e.to) &&
+      !belongsJoins.some((j) => j.pairKey === pk)
+    ) {
+      belongsJoins.push({ from: e.from, to: e.to, bridge: e.bridge || '', pairKey: pk });
+    }
+  }
+
+  for (const join of belongsJoins) {
+    if (consumedKeys.has(join.from) || consumedKeys.has(join.to)) continue;
+    const isReverse = /\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of)\b/i.test(join.bridge || '');
+    const ownerKey = isReverse ? join.to : join.from;
+    const thingKey = isReverse ? join.from : join.to;
+    const ownerLabel = baseLabelByKey.get(ownerKey) || ownerKey;
+    const thingLabel = baseLabelByKey.get(thingKey) || thingKey;
+    const compoundKey = `compound:${ownerKey}::${thingKey}`;
+    const compoundLabel = `${ownerLabel}'s ${thingLabel}`;
+    compoundNodeLabels.set(compoundKey, compoundLabel);
+    redirectMap.set(join.from, compoundKey);
+    redirectMap.set(join.to, compoundKey);
+    consumedKeys.add(join.from);
+    consumedKeys.add(join.to);
+    const sIdxA = itemSentenceIdx.has(join.from) ? itemSentenceIdx.get(join.from) : 0;
+    const sIdxB = itemSentenceIdx.has(join.to) ? itemSentenceIdx.get(join.to) : 0;
+    itemSentenceIdx.set(compoundKey, Math.min(sIdxA, sIdxB));
+    compoundItems.push({
+      key: compoundKey,
+      id: compoundKey,
+      label: compoundLabel,
+      source: 'compound',
+      isHashtag: false,
+      isCompound: true,
+      parts: [join.from, join.to],
+      pairKey: join.pairKey,
+    });
+  }
+
+  const items = [
+    ...baseItems.filter((i) => !consumedKeys.has(i.key)),
+    ...compoundItems,
+  ];
+  const activeKeys = new Set(items.map((i) => i.key));
+  const resolveKey = (k) => redirectMap.get(k) || k;
+
+  // Keep valid pendingEdges (including edges targeting newly formed compound nodes)
+  pendingEdges = pendingEdges
+    .map((e) => {
+      if (e.kind === 'belongs_to' && consumedKeys.has(e.from) && consumedKeys.has(e.to)) {
+        return e; // keep underlying belongs_to join
+      }
+      const nextFrom = resolveKey(e.from);
+      const nextTo = resolveKey(e.to);
+      if (nextFrom === nextTo) return null;
+      return { ...e, from: nextFrom, to: nextTo };
+    })
+    .filter(
+      (e) =>
+        e &&
+        ((e.kind === 'belongs_to' && consumedKeys.has(e.from) && consumedKeys.has(e.to)) ||
+          (activeKeys.has(e.from) && activeKeys.has(e.to)))
+    );
+
+  // Rewrite proposed edges to point to compound nodes and drop internal belongs_to self-loops
+  const proposedEdges = [];
+  const seenRewritten = new Set();
+  for (const e of rawProposedEdges) {
+    const nextFrom = resolveKey(e.from);
+    const nextTo = resolveKey(e.to);
+    if (nextFrom === nextTo) continue;
+    if (!activeKeys.has(nextFrom) || !activeKeys.has(nextTo)) continue;
+    const pk = edgePairKey(nextFrom, nextTo);
+    if (seenRewritten.has(pk) || dismissedProposedEdges.has(pk)) continue;
+    seenRewritten.add(pk);
+    proposedEdges.push({ ...e, from: nextFrom, to: nextTo, pairKey: pk });
+  }
 
   const labelByKey = new Map(items.map((i) => [i.key, i.label]));
   const connectedConfirmedNodes = new Set();
   for (const e of pendingEdges) {
+    if (e.kind === 'belongs_to' && consumedKeys.has(e.from) && consumedKeys.has(e.to)) continue;
     connectedConfirmedNodes.add(e.from);
     connectedConfirmedNodes.add(e.to);
   }
@@ -3657,10 +3749,30 @@ function renderComposerMap() {
     } else if (isCustomTimeNode) {
       sub.textContent = '📅 time';
       el.title = 'Right-click to pin Day/Week/Month/Year';
+    } else if (item.isCompound) {
+      sub.textContent = 'compound';
+      el.title = `Joined via belongs_to · Drag to connect "${item.label}" to other nodes`;
     } else {
       sub.textContent = item.isHashtag ? 'new node' : item.source;
     }
     el.appendChild(sub);
+
+    if (item.isCompound) {
+      const splitBtn = document.createElement('button');
+      splitBtn.type = 'button';
+      splitBtn.className = 'pill-remove';
+      splitBtn.textContent = '×';
+      splitBtn.title = `Split "${item.label}" back into separate nodes`;
+      splitBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismissedProposedEdges.add(item.pairKey);
+        pendingEdges = pendingEdges.filter(
+          (edge) => !(edge.kind === 'belongs_to' && edgePairKey(edge.from, edge.to) === item.pairKey)
+        );
+        renderComposerMap();
+      });
+      el.appendChild(splitBtn);
+    }
 
     // Show any #hashtags merged into this node as pending aliases (local vs global)
     const merges = pendingAliasMerges.filter((m) => m.targetNodeId === item.key);
@@ -3765,7 +3877,11 @@ function renderComposerMap() {
   // Combine confirmed edges + active (non-dimmed) auto-proposed edges for rendering
   const allEdges = [];
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
-    allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
+    const pe = pendingEdges[idx];
+    if (pe.kind === 'belongs_to' && consumedKeys.has(pe.from) && consumedKeys.has(pe.to)) {
+      continue;
+    }
+    allEdges.push({ ...pe, confirmed: true, dimmed: false, confirmedIdx: idx });
   }
   for (const prop of proposedEdges) {
     if (confirmedPairs.has(prop.pairKey)) continue;
@@ -4779,9 +4895,23 @@ postBtnEl.addEventListener('click', async () => {
       }
       continue;
     }
+    // Materialize any compound node (e.g. "Elishah's home") into a real node before saving the edge
+    let resolvedFrom = edge.from;
+    let resolvedTo = edge.to;
+    for (const key of [resolvedFrom, resolvedTo]) {
+      if (String(key).startsWith('compound:')) {
+        const label = compoundNodeLabels.get(key) || key.replace(/^compound:/, '').replace(/::/g, "'s ");
+        const slug = slugify(label);
+        if (slug && !nodeById(slug)) {
+          await apiAddNode({ id: slug, title: label, aliases: [], summary: 'Compound noun', category: 'unsorted' });
+        }
+        if (resolvedFrom === key) resolvedFrom = slug || label;
+        if (resolvedTo === key) resolvedTo = slug || label;
+      }
+    }
     const edgeObj = {
-      from: edge.from,
-      to: edge.to,
+      from: resolvedFrom,
+      to: resolvedTo,
       kind: edge.kind,
       modality: edge.modality || 'fact',
       note: edge.note || null,
