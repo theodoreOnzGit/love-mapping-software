@@ -24,6 +24,9 @@ pub struct MemoryPost {
     pub visibility: Visibility,
     #[serde(default)]
     pub linked_nodes: Vec<String>,
+    /// Confirmed connections / compounding steps saved directly on the memory.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<kg_core::model::Edge>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
