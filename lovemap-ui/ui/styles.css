@@ -828,6 +828,12 @@ input[type="text"]:focus {
   background: rgba(131, 165, 152, 0.14);
 }
 
+.map-edge-modality.is-belongs_to {
+  border-color: #8ec07c;
+  color: #8ec07c;
+  background: rgba(142, 192, 124, 0.14);
+}
+
 .composer-actions {
   display: flex;
   justify-content: space-between;

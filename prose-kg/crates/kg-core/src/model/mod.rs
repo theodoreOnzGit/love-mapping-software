@@ -234,6 +234,7 @@ pub enum Modality {
     Negated,
     Past,
     Maybe,
+    BelongsTo,
 }
 
 impl Modality {
