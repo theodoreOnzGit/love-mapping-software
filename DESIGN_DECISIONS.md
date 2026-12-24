@@ -155,3 +155,17 @@
   - **Swappable Frontends (Tauri first):** Keep the UI layer behind a thin adapter so the frontend can be swapped between **Tauri** and **`egui`**, prioritizing **Tauri** first.
   - **Android Packaging:** Wrap the Rust core/app with a thin **Kotlin** wrapper to produce an Android APK.
 - **Rationale:** Isolating UI rendering from data processing and LSP calls keeps the interface responsive on low-RAM devices, preserves pure-Rust portability across desktop, web, and Android, and avoids coupling domain logic to a single GUI framework.
+
+## ADR-18: Paragraph Mini-Graph Heuristics (~80% Deterministic Recall) & Intuitive Node-Dragging UX
+- **Timestamp:** 2026-12-24 14:42 SGT (UTC+08:00)
+- **Decision:** Target ~80% accurate deterministic connection proposals from a typed paragraph (building on ADR-16's Paragraph Mini-Graph stage) paired with effortless mind-map node manipulation:
+  - **Deterministic Paragraph-to-Mini-Graph Heuristics (Zero LLM):**
+    - **Clause-scoped matching:** Split paragraphs into sentences and clauses (`.`, `!`, `?`, `,`, `and`, `but`, `because`, `then`) before pairing nodes with connectors so verbs only link nodes within the same clause.
+    - **Type-based implicit links:** Leverage node buckets (`Couple Profile`, `Place`, `Food`, `Time`) to propose implicit contextual edges even without an explicit connector verb (e.g., `Memory ──at──> Place`, `Memory ──ate──> Food`, `Memory ──on──> Time`, `Person ──visited──> Place`).
+    - **Adjacent-sentence pronoun carry-over (ADR-09):** Track the most recent `Person` (`she`/`he`/`we`) and `Place` (`there`) across adjacent sentences so cross-sentence references still propose candidate links.
+    - **Ghost edges with 1-click triage:** Render proposed edges as dashed lines with inline confirm (`✓`) and dismiss (`×`) controls; confirmations save to the post/graph, while dismissals inform future lexicon curation.
+  - **Intuitive Node-Dragging & Canvas UX:**
+    - **Auto-spread + pin-on-drag:** Apply light force-directed repulsion so newly proposed nodes never stack on top of each other, then pin a node's `(x, y)` coordinates as soon as the user drags it.
+    - **Clear gesture separation:** Dragging the **node body** moves and pins the node; dragging from a **connector handle** onto another node creates an edge (opening the connector + modality picker at the midpoint); dropping a **node onto another node** offers *Same as (alias)* or *Part of / Inside*.
+    - **Canvas controls:** Background drag to pan, scroll/pinch to zoom, and a one-click **"Tidy layout"** action to re-spread unpinned nodes.
+- **Rationale:** Combines deterministic domain structure (buckets, clauses, and pronoun carry-over) with low-friction spatial interaction, making paragraph-to-mind-map authoring feel immediate and accurate without requiring runtime LLMs.
