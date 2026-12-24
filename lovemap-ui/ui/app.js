@@ -3609,7 +3609,8 @@ function renderComposerMap() {
     activeSentenceIdx,
   } = computeProgressiveDraftMap(baseItems);
 
-  // Join `belongs_to` pairs into a single compound noun on the Live Map (e.g. "Elishah's home")
+  // Solidify CONFIRMED `belongs_to` pairs into a single compound noun on the Live Map
+  // (e.g. click ✓ on Elishah -> belongs_to -> home -> becomes "Elishah's home")
   const baseLabelByKey = new Map(baseItems.map((i) => [i.key, i.label]));
   const redirectMap = new Map();
   const compoundItems = [];
@@ -3618,19 +3619,12 @@ function renderComposerMap() {
   const belongsJoins = [];
   for (const e of pendingEdges) {
     if (e.kind === 'belongs_to' && baseKeys.has(e.from) && baseKeys.has(e.to)) {
-      belongsJoins.push({ from: e.from, to: e.to, bridge: e.bridge || '', pairKey: edgePairKey(e.from, e.to) });
-    }
-  }
-  for (const e of rawProposedEdges) {
-    const pk = e.pairKey || edgePairKey(e.from, e.to);
-    if (
-      e.kind === 'belongs_to' &&
-      !dismissedProposedEdges.has(pk) &&
-      baseKeys.has(e.from) &&
-      baseKeys.has(e.to) &&
-      !belongsJoins.some((j) => j.pairKey === pk)
-    ) {
-      belongsJoins.push({ from: e.from, to: e.to, bridge: e.bridge || '', pairKey: pk });
+      belongsJoins.push({
+        from: e.from,
+        to: e.to,
+        bridge: e.bridge || '',
+        pairKey: edgePairKey(e.from, e.to),
+      });
     }
   }
 
@@ -4911,8 +4905,17 @@ postBtnEl.addEventListener('click', async () => {
             summary: 'Compound noun',
             category: 'compound',
             compound: {
-              owner: owner || '',
-              member: member || '',
+              parts: [owner || '', member || ''].filter(Boolean),
+              edges: [
+                {
+                  from: owner || '',
+                  to: member || '',
+                  kind: 'belongs_to',
+                  modality: 'fact',
+                  note: null,
+                  citations: [],
+                },
+              ],
               kind: 'possessive',
             },
           });

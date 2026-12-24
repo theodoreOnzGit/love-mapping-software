@@ -85,13 +85,15 @@ pub enum CompoundKind {
     Possessive,
 }
 
-/// Structural provenance of a compound node formed by joining two nodes.
+/// Structural provenance of a compound node formed by joining constituent nodes & edges.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Compound {
-    /// Owner / qualifier node ID (e.g. `"elishah"`).
-    pub owner: String,
-    /// Owned / head noun node ID (e.g. `"home"`).
-    pub member: String,
+    /// Constituent node IDs in order (e.g. `["elishah", "home"]` or `["elishah", "sister", "dog"]`).
+    #[serde(default)]
+    pub parts: Vec<String>,
+    /// Internal edges joining the constituent nodes (e.g. `belongs_to`).
+    #[serde(default)]
+    pub edges: Vec<Edge>,
     #[serde(default)]
     pub kind: CompoundKind,
 }
@@ -128,8 +130,8 @@ impl Node {
     pub fn new_compound(
         id: String,
         title: String,
-        owner: String,
-        member: String,
+        parts: Vec<String>,
+        edges: Vec<Edge>,
         kind: CompoundKind,
     ) -> Self {
         Self {
@@ -138,11 +140,7 @@ impl Node {
             aliases: Vec::new(),
             summary: String::new(),
             category: NodeCategory::Compound,
-            compound: Some(Compound {
-                owner,
-                member,
-                kind,
-            }),
+            compound: Some(Compound { parts, edges, kind }),
             picture: None,
         }
     }
@@ -465,19 +463,27 @@ mod tests {
     }
 
     #[test]
-    fn compound_node_preserves_owner_and_member() {
+    fn compound_node_preserves_parts_and_edges() {
+        let edge = Edge {
+            from: "elishah".to_string(),
+            to: "home".to_string(),
+            kind: EdgeKind::BelongsTo,
+            modality: Modality::Fact,
+            note: None,
+            citation: None,
+        };
         let node = Node::new_compound(
             "elishahs-home".to_string(),
             "Elishah's home".to_string(),
-            "elishah".to_string(),
-            "home".to_string(),
+            vec!["elishah".to_string(), "home".to_string()],
+            vec![edge.clone()],
             CompoundKind::Possessive,
         );
         assert!(node.is_compound());
         assert_eq!(node.category, NodeCategory::Compound);
         let compound = node.compound.as_ref().expect("compound metadata");
-        assert_eq!(compound.owner, "elishah");
-        assert_eq!(compound.member, "home");
+        assert_eq!(compound.parts, vec!["elishah".to_string(), "home".to_string()]);
+        assert_eq!(compound.edges, vec![edge]);
         assert_eq!(compound.kind, CompoundKind::Possessive);
     }
 }
