@@ -62,6 +62,10 @@ enum BackendRequest {
         edges: Vec<Edge>,
         reply: Sender<usize>,
     },
+    PromoteNodeToStandard {
+        node: Node,
+        reply: Sender<bool>,
+    },
     ListStandardEdges {
         reply: Sender<Vec<Edge>>,
     },
@@ -172,6 +176,10 @@ pub enum ClientCommand {
     PromoteEdgesToStandard {
         edges: Vec<Edge>,
         reply: Sender<usize>,
+    },
+    PromoteNodeToStandard {
+        node: Node,
+        reply: Sender<bool>,
     },
     ListStandardEdges {
         reply: Sender<Vec<Edge>>,
@@ -369,6 +377,18 @@ impl ClientHandle {
             return 0;
         }
         rx.recv().unwrap_or(0)
+    }
+
+    pub fn promote_node_to_standard(&self, node: Node) -> bool {
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(ClientCommand::PromoteNodeToStandard { node, reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
     }
 
     pub fn list_standard_edges(&self) -> Vec<Edge> {
@@ -988,6 +1008,27 @@ fn run_backend_loop(mut pack: Pack, pack_path: Option<PathBuf>, rx: Receiver<Bac
                 }
                 let _ = reply.send(added_count);
             }
+            BackendRequest::PromoteNodeToStandard { node, reply } => {
+                let mut added = false;
+                if let Some(std_path) = sibling_pack_file(pack_path.as_deref(), "standard.toml") {
+                    let mut std_pack = load_pack_from_file(&std_path).unwrap_or_else(|| Pack {
+                        id: "standard".to_string(),
+                        scope: None,
+                        nodes: Vec::new(),
+                        edges: Vec::new(),
+                    });
+                    let exists = std_pack
+                        .nodes
+                        .iter()
+                        .any(|n| n.id.eq_ignore_ascii_case(&node.id));
+                    if !exists && !node.id.trim().is_empty() && !node.title.trim().is_empty() {
+                        std_pack.nodes.push(node);
+                        persist_pack_if_configured(&std_pack, Some(&std_path));
+                        added = true;
+                    }
+                }
+                let _ = reply.send(added);
+            }
             BackendRequest::ListStandardEdges { reply } => {
                 let edges = sibling_pack_file(pack_path.as_deref(), "standard.toml")
                     .and_then(|p| load_pack_from_file(&p))
@@ -1339,6 +1380,9 @@ fn run_worker_loop(
             }
             ClientCommand::PromoteEdgesToStandard { edges, reply } => {
                 let _ = backend.send(BackendRequest::PromoteEdgesToStandard { edges, reply });
+            }
+            ClientCommand::PromoteNodeToStandard { node, reply } => {
+                let _ = backend.send(BackendRequest::PromoteNodeToStandard { node, reply });
             }
             ClientCommand::ListStandardEdges { reply } => {
                 let _ = backend.send(BackendRequest::ListStandardEdges { reply });
