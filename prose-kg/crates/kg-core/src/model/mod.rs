@@ -235,7 +235,6 @@ pub enum Modality {
     Past,
     Maybe,
     BelongsTo,
-    Owns,
 }
 
 impl Modality {
