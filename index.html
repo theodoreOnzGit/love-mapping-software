@@ -70,6 +70,17 @@
           class="tab-btn"
           role="tab"
           aria-selected="false"
+          data-tab="places"
+          id="tab-places"
+        >
+          Places
+          <span class="tab-badge" id="glossary-count-places">0</span>
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
           data-tab="refine"
           id="tab-refine"
         >
@@ -207,7 +218,40 @@
         <section id="profile-grid" class="profile-grid" aria-label="Couple profile"></section>
       </div>
 
-      <!-- View 3: Glossary / Alias Refinement UI -->
+      <!-- View 4: Places (Areas, Shops, Parks, Restaurant Chains + Photos & Maps) -->
+      <div id="view-places" class="view" hidden>
+        <section id="glossary-panel-places" class="card dictionary-card" aria-label="Places">
+          <div class="dictionary-col">
+            <h3>Places <span class="muted">drag shops/chains onto areas to link</span></h3>
+            <form id="add-place-form" class="add-alias-form">
+              <input
+                type="text"
+                id="glossary-place-input"
+                class="add-alias-input"
+                list="place-suggestions"
+                placeholder="+ Add place (e.g. Kovan, Heng Long Porridge, McDonald's)..."
+              />
+              <select id="glossary-place-category" class="connector-select" aria-label="Place category">
+                <option value="area">Area</option>
+                <option value="shop">Shop</option>
+                <option value="park">Park</option>
+                <option value="chain">Restaurant Chain</option>
+              </select>
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div class="refine-filters" role="group" aria-label="Place category filter">
+              <button type="button" class="filter-pill place-cat-pill active" data-place-cat="all">All</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="area">Areas</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="shop">Shops</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="park">Parks</button>
+              <button type="button" class="filter-pill place-cat-pill" data-place-cat="chain">Restaurant Chains</button>
+            </div>
+            <div id="glossary-places-list" class="alias-chips"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- View 5: Glossary / Alias Refinement UI -->
       <div id="view-refine" class="view" hidden>
         <section class="card refine-toolbar" aria-label="Alias refinement controls">
           <div class="refine-header">
@@ -239,9 +283,6 @@
           <div class="refine-filters" role="tablist" aria-label="Glossary sections">
             <button type="button" class="filter-pill glossary-tab active" data-glossary-tab="nodes">
               Nodes &amp; Aliases <span class="filter-count" id="glossary-count-nodes">0</span>
-            </button>
-            <button type="button" class="filter-pill glossary-tab" data-glossary-tab="places">
-              Places <span class="filter-count" id="glossary-count-places">0</span>
             </button>
             <button type="button" class="filter-pill glossary-tab" data-glossary-tab="common">
               Common Words <span class="filter-count" id="glossary-count-common">0</span>
@@ -279,36 +320,6 @@
           </div>
 
           <pre id="toml-preview" class="toml-preview" hidden></pre>
-        </section>
-
-        <section id="glossary-panel-places" class="card dictionary-card" aria-label="Places" hidden>
-          <div class="dictionary-col">
-            <h3>Places <span class="muted">drag shops/chains onto areas to link</span></h3>
-            <form id="add-place-form" class="add-alias-form">
-              <input
-                type="text"
-                id="glossary-place-input"
-                class="add-alias-input"
-                list="place-suggestions"
-                placeholder="+ Add place (e.g. Kovan, Heng Long Porridge, McDonald's)..."
-              />
-              <select id="glossary-place-category" class="connector-select" aria-label="Place category">
-                <option value="area">Area</option>
-                <option value="shop">Shop</option>
-                <option value="park">Park</option>
-                <option value="chain">Restaurant Chain</option>
-              </select>
-              <button type="submit" class="secondary-btn">Add</button>
-            </form>
-            <div class="refine-filters" role="group" aria-label="Place category filter">
-              <button type="button" class="filter-pill place-cat-pill active" data-place-cat="all">All</button>
-              <button type="button" class="filter-pill place-cat-pill" data-place-cat="area">Areas</button>
-              <button type="button" class="filter-pill place-cat-pill" data-place-cat="shop">Shops</button>
-              <button type="button" class="filter-pill place-cat-pill" data-place-cat="park">Parks</button>
-              <button type="button" class="filter-pill place-cat-pill" data-place-cat="chain">Restaurant Chains</button>
-            </div>
-            <div id="glossary-places-list" class="alias-chips"></div>
-          </div>
         </section>
 
         <section id="glossary-panel-common" class="card dictionary-card" aria-label="Common words" hidden>
