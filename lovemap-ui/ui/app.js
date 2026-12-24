@@ -286,6 +286,7 @@ let postEdgesById = {}; // { [postId]: Edge[] }
 let postLocalAliasesById = {}; // { [postId]: [{ tag, targetNodeId }] }
 let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
+let proposedEdgeEdits = new Map(); // pairKey -> { flipped, kind, modality, note }
 let compoundNodeLabels = new Map(); // compoundKey -> "Elishah's home"
 let compoundNodesMeta = new Map(); // compoundKey -> { label, parts, edges, kind, lastEdgeIdx }
 let dismissedProposedEdges = new Set(); // "from->to"
@@ -3744,7 +3745,19 @@ function renderComposerMap() {
 
   renderCompoundTagsInAttached();
 
-  const proposedEdges = rawProposedEdges;
+  const proposedEdges = rawProposedEdges.map((e) => {
+    const pk = e.pairKey || edgePairKey(e.from, e.to);
+    const edit = proposedEdgeEdits.get(pk);
+    if (!edit) return e;
+    return {
+      ...e,
+      from: edit.flipped ? e.to : e.from,
+      to: edit.flipped ? e.from : e.to,
+      kind: edit.kind ?? e.kind,
+      modality: edit.modality ?? e.modality,
+      note: edit.note !== undefined ? edit.note : e.note,
+    };
+  });
   const labelByKey = new Map(items.map((i) => [i.key, i.label]));
   const connectedConfirmedNodes = new Set();
   for (const e of pendingEdges) {
@@ -4104,13 +4117,9 @@ function renderComposerMap() {
         target.from = target.to;
         target.to = tmp;
       } else {
-        pendingEdges.push({
-          from: edge.to,
-          to: edge.from,
-          kind: edge.kind,
-          modality: edge.modality || 'fact',
-          note: edge.note || null,
-        });
+        const pk = edge.pairKey || edgePairKey(edge.from, edge.to);
+        const cur = proposedEdgeEdits.get(pk) || {};
+        proposedEdgeEdits.set(pk, { ...cur, flipped: !cur.flipped });
       }
       renderComposerMap();
     });
@@ -4127,7 +4136,16 @@ function renderComposerMap() {
       confirmBtn.title = 'Confirm this connection';
       confirmBtn.textContent = '✓';
       confirmBtn.addEventListener('click', () => {
-        pendingEdges.push({ from: edge.from, to: edge.to, kind: edge.kind });
+        const pk = edge.pairKey || edgePairKey(edge.from, edge.to);
+        proposedEdgeEdits.delete(pk);
+        pendingEdges.push({
+          from: edge.from,
+          to: edge.to,
+          kind: edge.kind,
+          modality: edge.modality || 'fact',
+          note: edge.note || null,
+          bridge: edge.bridge || '',
+        });
         renderComposerMap();
       });
       pill.appendChild(confirmBtn);
