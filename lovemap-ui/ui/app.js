@@ -5002,6 +5002,7 @@ if (!invoke) {
 }
 
 postBtnEl.addEventListener('click', async () => {
+  try {
   const text = postTextEl.value.trim();
   if (!text) return;
 
@@ -5088,18 +5089,29 @@ postBtnEl.addEventListener('click', async () => {
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-+|-+$/g, '');
         if (slug && !nodeById(slug)) {
-          await apiAddNode({
-            id: slug,
-            title: label,
-            aliases: [],
-            summary: 'Compound node',
-            category: 'compound',
-            compound: {
-              parts: meta?.parts || [],
-              edges: meta?.edges || [],
-              kind: meta?.kind || 'event',
-            },
-          });
+          try {
+            await apiAddNode({
+              id: slug,
+              title: label,
+              aliases: [],
+              summary: 'Compound node',
+              category: 'compound',
+              compound: {
+                parts: meta?.parts || [],
+                edges: meta?.edges || [],
+                kind: meta?.kind || 'event',
+              },
+            });
+          } catch {
+            // Fallback for older Tauri binaries without NodeCategory::Compound
+            await apiAddNode({
+              id: slug,
+              title: label,
+              aliases: [],
+              summary: 'Compound node',
+              category: 'unsorted',
+            }).catch(() => {});
+          }
         }
         if (resolvedFrom === key) resolvedFrom = slug || label;
         if (resolvedTo === key) resolvedTo = slug || label;
@@ -5113,9 +5125,13 @@ postBtnEl.addEventListener('click', async () => {
       note: edge.note || null,
       citations: [],
     };
-    const ok = await apiAddEdge(edgeObj);
-    if (ok) {
-      savedEdges += 1;
+    try {
+      const ok = await apiAddEdge(edgeObj);
+      if (ok) {
+        savedEdges += 1;
+      }
+    } catch (edgeErr) {
+      console.warn('apiAddEdge failed:', edgeErr);
     }
     savedUserEdges.push(edgeObj);
   }
@@ -5215,6 +5231,10 @@ postBtnEl.addEventListener('click', async () => {
   if (savedEdges > 0) summaryParts.push(`+${savedEdges} connection${savedEdges === 1 ? '' : 's'}`);
   if (summaryParts.length > 0) {
     showToast(`Saved memory · ${summaryParts.join(' · ')}`);
+  }
+  } catch (err) {
+    console.error('Save/Update post failed:', err);
+    showToast(`Save failed: ${err}`);
   }
 });
 
