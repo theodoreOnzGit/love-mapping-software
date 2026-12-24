@@ -282,7 +282,23 @@ let draggedActivityNodeId = null;
 let attachedNodes = [];
 let localPosts = [];
 let postsCache = [];
-let postEdgesById = {}; // { [postId]: Edge[] }
+const POST_EDGES_KEY = 'lovemap_post_edges_v1';
+let postEdgesById = (() => {
+  try {
+    const raw = localStorage.getItem(POST_EDGES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+})(); // { [postId]: Edge[] }
+
+function savePostEdgesById() {
+  try {
+    localStorage.setItem(POST_EDGES_KEY, JSON.stringify(postEdgesById));
+  } catch {
+    // ignore storage errors
+  }
+}
 let postLocalAliasesById = {}; // { [postId]: [{ tag, targetNodeId }] }
 let editingPostId = null;
 let pendingEdges = []; // [{ from, to, kind }] (user-drawn / confirmed)
@@ -2416,6 +2432,7 @@ function renderFeed(posts) {
     delBtn.addEventListener('click', async () => {
       const edgesToRemove = postEdgesById[post.id] || post.edges || [];
       delete postEdgesById[post.id];
+      savePostEdgesById();
       if (invoke) {
         await invoke('delete_post', { postId: post.id, edgesToRemove });
         const nextPosts = await invoke('list_posts');
@@ -5139,7 +5156,15 @@ postBtnEl.addEventListener('click', async () => {
   const isEditing = Boolean(editingPostId);
   const postId = isEditing ? editingPostId : `post-${Date.now()}`;
   if (savedUserEdges.length > 0 || isEditing) {
-    postEdgesById[postId] = savedUserEdges;
+    postEdgesById[postId] = pendingEdges.map((e) => ({
+      from: e.from,
+      to: e.to,
+      kind: e.kind,
+      modality: e.modality || 'fact',
+      note: e.note || null,
+      bridge: e.bridge || '',
+    }));
+    savePostEdgesById();
   }
   proposedEdgeEdits.clear();
   if (localAliasesForPost.length > 0) {
