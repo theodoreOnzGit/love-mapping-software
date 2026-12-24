@@ -81,6 +81,17 @@
           class="tab-btn"
           role="tab"
           aria-selected="false"
+          data-tab="activities"
+          id="tab-activities"
+        >
+          Activities
+          <span class="tab-badge" id="activities-count-badge">0</span>
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
           data-tab="refine"
           id="tab-refine"
         >
@@ -251,7 +262,40 @@
         </section>
       </div>
 
-      <!-- View 5: Glossary / Alias Refinement UI -->
+      <!-- View 5: Activities (Food, Movies, Games, Hobbies + Photos) -->
+      <div id="view-activities" class="view" hidden>
+        <section class="card dictionary-card" aria-label="Activities">
+          <div class="dictionary-col">
+            <h3>Activities <span class="muted">food, movies, games, hobbies with photos</span></h3>
+            <form id="add-activity-form" class="add-alias-form">
+              <input
+                type="text"
+                id="activity-title-input"
+                class="add-alias-input"
+                list="glossary-alias-suggestions"
+                placeholder="+ Fuzzy find or add activity (e.g. Dune III, Catan, hiking)..."
+              />
+              <select id="activity-category-select" class="connector-select" aria-label="Activity category">
+                <option value="hobby">Hobby</option>
+                <option value="movie">Movie</option>
+                <option value="game">Game / Board Game</option>
+                <option value="food">Food</option>
+              </select>
+              <button type="submit" class="secondary-btn">Add</button>
+            </form>
+            <div class="refine-filters" role="group" aria-label="Activity category filter">
+              <button type="button" class="filter-pill activity-cat-pill active" data-activity-cat="all">All</button>
+              <button type="button" class="filter-pill activity-cat-pill" data-activity-cat="hobby">Hobbies</button>
+              <button type="button" class="filter-pill activity-cat-pill" data-activity-cat="movie">Movies</button>
+              <button type="button" class="filter-pill activity-cat-pill" data-activity-cat="game">Games</button>
+              <button type="button" class="filter-pill activity-cat-pill" data-activity-cat="food">Food</button>
+            </div>
+            <div id="activities-grid-list" class="places-grid"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- View 6: Glossary / Alias Refinement UI -->
       <div id="view-refine" class="view" hidden>
         <section class="card refine-toolbar" aria-label="Alias refinement controls">
           <div class="refine-header">
