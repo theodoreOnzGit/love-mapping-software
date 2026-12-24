@@ -233,25 +233,12 @@ fn load_personal_places() -> Result<Option<String>, String> {
     Ok(std::fs::read_to_string(path).ok())
 }
 
-#[tauri::command]
-fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String> {
+fn copy_pack_files_to_dir(target_dir: &Path) -> Result<usize, String> {
     let pack_path = resolve_personal_pack_path();
     let src_dir = pack_path
         .parent()
         .ok_or_else(|| "cannot resolve packs directory".to_string())?;
-    let mut dialog = rfd::FileDialog::new().set_title("Choose Love Map Export Folder");
-    if let Some(dir) = last_dir
-        && !dir.trim().is_empty()
-    {
-        let p = PathBuf::from(dir.trim());
-        if p.exists() {
-            dialog = dialog.set_directory(p);
-        }
-    }
-    let Some(target_dir) = dialog.pick_folder() else {
-        return Ok(None);
-    };
-    std::fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
     let files = [
         "personal.toml",
         "standard.toml",
@@ -271,6 +258,33 @@ fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String
         copied += copy_dir_recursive(&personal_dir, &target_dir.join("personal"))
             .map_err(|e| e.to_string())?;
     }
+    Ok(copied)
+}
+
+#[tauri::command]
+fn sync_export_folder(dest_dir: String) -> Result<usize, String> {
+    let trimmed = dest_dir.trim();
+    if trimmed.is_empty() {
+        return Ok(0);
+    }
+    copy_pack_files_to_dir(Path::new(trimmed))
+}
+
+#[tauri::command]
+fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String> {
+    let mut dialog = rfd::FileDialog::new().set_title("Choose Love Map Export Folder");
+    if let Some(dir) = last_dir
+        && !dir.trim().is_empty()
+    {
+        let p = PathBuf::from(dir.trim());
+        if p.exists() {
+            dialog = dialog.set_directory(p);
+        }
+    }
+    let Some(target_dir) = dialog.pick_folder() else {
+        return Ok(None);
+    };
+    let copied = copy_pack_files_to_dir(&target_dir)?;
     Ok(Some(format!(
         "{}|Exported {copied} file(s) to {}",
         target_dir.display(),
@@ -379,6 +393,7 @@ fn main() {
             rename_alias,
             export_pack_toml,
             export_pack_folder,
+            sync_export_folder,
             save_personal_photo,
             load_personal_photos,
             save_personal_places,

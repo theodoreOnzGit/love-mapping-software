@@ -4342,6 +4342,29 @@ importTomlInput.addEventListener('change', async () => {
   }
 });
 
+function autoSyncExportFolder() {
+  if (!invoke) return;
+  try {
+    const destDir = localStorage.getItem('lovemap_export_folder_v1');
+    if (destDir && destDir.trim()) {
+      invoke('sync_export_folder', { destDir: destDir.trim() }).catch(() => {});
+    }
+  } catch {}
+}
+
+window.addEventListener('beforeunload', (e) => {
+  let hasExportFolder = false;
+  try {
+    hasExportFolder = Boolean(localStorage.getItem('lovemap_export_folder_v1')?.trim());
+  } catch {}
+  if (!hasExportFolder) {
+    const msg = 'No export folder is set. Exiting now may lose unsynced data. Are you sure?';
+    e.preventDefault();
+    e.returnValue = msg;
+    return msg;
+  }
+});
+
 exportFolderBtn.addEventListener('click', async () => {
   if (invoke) {
     try {
@@ -4604,6 +4627,7 @@ postBtnEl.addEventListener('click', async () => {
       await invoke('update_post', { postId, text });
       const posts = await invoke('list_posts');
       renderFeed(posts);
+      autoSyncExportFolder();
     } else {
       const target = localPosts.find((p) => p.id === postId);
       if (target) {
@@ -4620,6 +4644,7 @@ postBtnEl.addEventListener('click', async () => {
     await invoke('create_post', { post });
     const posts = await invoke('list_posts');
     renderFeed(posts);
+    autoSyncExportFolder();
   } else {
     localPosts.unshift(post);
     saveLocalPosts(localPosts);
