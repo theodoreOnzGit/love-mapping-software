@@ -175,6 +175,104 @@ let commonWordsCache = [];
 let customConnectorsCache = [];
 let standardEdgesCache = [];
 let standardNodeIds = new Set();
+const PRIVATE_NODES_KEY = 'lovemap_private_nodes';
+let privateNodeTitles = (() => {
+  try {
+    const raw = localStorage.getItem(PRIVATE_NODES_KEY);
+    return new Set(raw ? JSON.parse(raw).map((t) => String(t).toLowerCase()) : []);
+  } catch {
+    return new Set();
+  }
+})();
+
+function savePrivateNodeTitles() {
+  try {
+    localStorage.setItem(PRIVATE_NODES_KEY, JSON.stringify([...privateNodeTitles]));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function isPrivateItem(title) {
+  return privateNodeTitles.has(String(title || '').trim().toLowerCase());
+}
+
+async function togglePrivateItem(category, title) {
+  const key = String(title || '').trim().toLowerCase();
+  if (!key) return { isPrivate: false, removedFromStd: false };
+  if (privateNodeTitles.has(key)) {
+    privateNodeTitles.delete(key);
+    savePrivateNodeTitles();
+    return { isPrivate: false, removedFromStd: false };
+  }
+  privateNodeTitles.add(key);
+  savePrivateNodeTitles();
+  let removedFromStd = false;
+  const stdId = standardNodeIdFor(category, title);
+  const lowerId = stdId ? stdId.toLowerCase() : '';
+  if (lowerId && standardNodeIds.has(lowerId)) {
+    if (invoke) {
+      await invoke('remove_node_from_standard', { nodeId: stdId });
+    }
+    standardNodeIds.delete(lowerId);
+    removedFromStd = true;
+  }
+  return { isPrivate: true, removedFromStd };
+}
+
+function createPrivateAndStdButtons({ category, title, summary = '', compact = false, onChange }) {
+  const isPriv = isPrivateItem(title);
+  const stdId = standardNodeIdFor(category, title);
+  const inStd = !isPriv && standardNodeIds.has(stdId);
+
+  const privBtn = document.createElement('button');
+  privBtn.type = 'button';
+  privBtn.className = 'map-edge-custom-btn';
+  privBtn.textContent = isPriv ? '🔒' : '🔓';
+  privBtn.style.color = isPriv ? '#fb4934' : '';
+  privBtn.style.borderColor = isPriv ? '#fb4934' : '';
+  privBtn.title = isPriv
+    ? `Private ("${title}" stays in personal only) — click to unlock`
+    : `Mark "${title}" as private (stays in personal only, locks out of standard.toml)`;
+  privBtn.addEventListener('click', async () => {
+    const res = await togglePrivateItem(category, title);
+    if (onChange) onChange();
+    showToast(
+      res.isPrivate
+        ? res.removedFromStd
+          ? `Marked "${title}" private & removed from standard.toml`
+          : `Marked "${title}" private (personal only)`
+        : `Unlocked "${title}" (can now be saved to standard.toml)`
+    );
+  });
+
+  const stdBtn = document.createElement('button');
+  stdBtn.type = 'button';
+  stdBtn.className = 'map-edge-custom-btn';
+  stdBtn.textContent = compact ? (inStd ? '★' : '☆') : inStd ? '★ Std' : '☆ Std';
+  if (isPriv) {
+    stdBtn.disabled = true;
+    stdBtn.style.opacity = '0.35';
+    stdBtn.style.cursor = 'not-allowed';
+    stdBtn.title = `"${title}" is private — unlock 🔒 to save to standard.toml`;
+  } else {
+    stdBtn.style.color = inStd ? '#fabd2f' : '';
+    stdBtn.title = inStd
+      ? `Remove "${title}" from standard.toml`
+      : `Save "${title}" to standard.toml`;
+    stdBtn.addEventListener('click', async () => {
+      const res = await apiToggleStandard(category, title, summary);
+      if (onChange) onChange();
+      showToast(
+        res.inStandard
+          ? `Saved "${title}" to standard.toml`
+          : `Removed "${title}" from standard.toml`
+      );
+    });
+  }
+
+  return { privBtn, stdBtn };
+}
 let placesCache = []; // [{ name, category: 'area'|'shop'|'park'|'chain', areas: string[] }]
 let foodCache = []; // string[]
 let activePlaceCategory = 'all';
@@ -538,6 +636,7 @@ async function apiListStandardNodeIds() {
 }
 
 async function apiToggleStandard(category, title, summary = '') {
+  if (isPrivateItem(title)) return { inStandard: false };
   const id = standardNodeIdFor(category, title);
   if (!id) return { inStandard: false };
   const lowerId = id.toLowerCase();
@@ -562,6 +661,7 @@ async function apiToggleStandard(category, title, summary = '') {
 }
 
 async function apiPromoteToStandard(category, title, summary = '') {
+  if (isPrivateItem(title)) return false;
   const id = standardNodeIdFor(category, title);
   if (!id) return false;
   const node = {
@@ -958,35 +1058,19 @@ function renderPlacesList() {
       showToast(`Deleted place "${place}"`);
     });
 
-    const placeStdId = standardNodeIdFor('place', place);
-    const placeInStd = standardNodeIds.has(placeStdId);
-    const stdBtn = document.createElement('button');
-    stdBtn.type = 'button';
-    stdBtn.className = 'map-edge-custom-btn';
-    stdBtn.textContent = placeInStd ? '★ Std' : '☆ Std';
-    stdBtn.style.color = placeInStd ? '#fabd2f' : '';
-    stdBtn.title = placeInStd
-      ? `Remove "${place}" from standard.toml`
-      : `Save "${place}" to standard.toml`;
-    stdBtn.addEventListener('click', async () => {
-      const res = await apiToggleStandard(
-        'place',
-        place,
-        `${PLACE_CATEGORY_LABELS[entry.category] || 'Place'}${entry.areas?.length ? ` (${entry.areas.join(', ')})` : ''}`
-      );
-      renderPlacesList();
-      showToast(
-        res.inStandard
-          ? `Saved "${place}" to standard.toml`
-          : `Removed "${place}" from standard.toml`
-      );
+    const { privBtn, stdBtn } = createPrivateAndStdButtons({
+      category: 'place',
+      title: place,
+      summary: `${PLACE_CATEGORY_LABELS[entry.category] || 'Place'}${entry.areas?.length ? ` (${entry.areas.join(', ')})` : ''}`,
+      compact: false,
+      onChange: () => renderPlacesList(),
     });
 
     const rightBtns = document.createElement('div');
     rightBtns.style.display = 'inline-flex';
     rightBtns.style.alignItems = 'center';
     rightBtns.style.gap = '0.2rem';
-    rightBtns.append(stdBtn, mapBtn, delBtn);
+    rightBtns.append(privBtn, stdBtn, mapBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
     card.append(catBadge, photoWidget, footer, mapFrame);
@@ -1084,25 +1168,15 @@ function renderAllCategoryLists() {
         input.select();
       });
 
-      const catStdId = standardNodeIdFor(cfg.key, node.title);
-      const catInStd = standardNodeIds.has(catStdId);
-      const stdBtn = document.createElement('button');
-      stdBtn.type = 'button';
-      stdBtn.className = 'map-edge-custom-btn';
-      stdBtn.textContent = catInStd ? '★' : '☆';
-      stdBtn.style.color = catInStd ? '#fabd2f' : '';
-      stdBtn.title = catInStd
-        ? `Remove "${node.title}" from standard.toml`
-        : `Save "${node.title}" to standard.toml`;
-      stdBtn.addEventListener('click', async () => {
-        const res = await apiToggleStandard(cfg.key, node.title, cfg.label);
-        renderAllCategoryLists();
-        renderActivitiesGrid();
-        showToast(
-          res.inStandard
-            ? `Saved "${node.title}" to standard.toml`
-            : `Removed "${node.title}" from standard.toml`
-        );
+      const { privBtn, stdBtn } = createPrivateAndStdButtons({
+        category: cfg.key,
+        title: node.title,
+        summary: cfg.label,
+        compact: true,
+        onChange: () => {
+          renderAllCategoryLists();
+          renderActivitiesGrid();
+        },
       });
 
       const delBtn = document.createElement('button');
@@ -1115,7 +1189,7 @@ function renderAllCategoryLists() {
         showToast(`Returned "${node.title}" to unsorted Glossary`);
       });
 
-      chip.append(labelBtn, stdBtn, delBtn);
+      chip.append(labelBtn, privBtn, stdBtn, delBtn);
       cfg.listEl.appendChild(chip);
     }
   }
@@ -1280,29 +1354,15 @@ function renderActivitiesGrid() {
       input.select();
     });
 
-    const actStdId = standardNodeIdFor(node.category, node.title);
-    const actInStd = standardNodeIds.has(actStdId);
-    const stdBtn = document.createElement('button');
-    stdBtn.type = 'button';
-    stdBtn.className = 'map-edge-custom-btn';
-    stdBtn.textContent = actInStd ? '★ Std' : '☆ Std';
-    stdBtn.style.color = actInStd ? '#fabd2f' : '';
-    stdBtn.title = actInStd
-      ? `Remove "${node.title}" from standard.toml`
-      : `Save "${node.title}" to standard.toml`;
-    stdBtn.addEventListener('click', async () => {
-      const res = await apiToggleStandard(
-        node.category,
-        node.title,
-        ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity'
-      );
-      renderActivitiesGrid();
-      renderAllCategoryLists();
-      showToast(
-        res.inStandard
-          ? `Saved "${node.title}" to standard.toml`
-          : `Removed "${node.title}" from standard.toml`
-      );
+    const { privBtn, stdBtn } = createPrivateAndStdButtons({
+      category: node.category,
+      title: node.title,
+      summary: ACTIVITY_CATEGORY_LABELS[node.category] || 'Activity',
+      compact: false,
+      onChange: () => {
+        renderActivitiesGrid();
+        renderAllCategoryLists();
+      },
     });
 
     const delBtn = document.createElement('button');
@@ -1319,7 +1379,7 @@ function renderActivitiesGrid() {
     rightBtns.style.display = 'inline-flex';
     rightBtns.style.alignItems = 'center';
     rightBtns.style.gap = '0.2rem';
-    rightBtns.append(stdBtn, delBtn);
+    rightBtns.append(privBtn, stdBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
     card.append(badgesWrap, photoWidget, footer);
@@ -1705,24 +1765,12 @@ function renderDictionaryLists() {
         input.select();
       });
 
-      const cwStdId = standardNodeIdFor('common', w);
-      const cwInStd = standardNodeIds.has(cwStdId);
-      const stdBtn = document.createElement('button');
-      stdBtn.type = 'button';
-      stdBtn.className = 'map-edge-custom-btn';
-      stdBtn.textContent = cwInStd ? '★' : '☆';
-      stdBtn.style.color = cwInStd ? '#fabd2f' : '';
-      stdBtn.title = cwInStd
-        ? `Remove "${w}" from standard.toml`
-        : `Save "${w}" to standard.toml`;
-      stdBtn.addEventListener('click', async () => {
-        const res = await apiToggleStandard('common', w, 'Common word');
-        renderDictionaryLists();
-        showToast(
-          res.inStandard
-            ? `Saved "${w}" to standard.toml`
-            : `Removed "${w}" from standard.toml`
-        );
+      const { privBtn, stdBtn } = createPrivateAndStdButtons({
+        category: 'common',
+        title: w,
+        summary: 'Common word',
+        compact: true,
+        onChange: () => renderDictionaryLists(),
       });
 
       const delBtn = document.createElement('button');
@@ -1735,7 +1783,7 @@ function renderDictionaryLists() {
         showToast(`Deleted "${w}" from common_words.toml`);
       });
 
-      chip.append(labelBtn, stdBtn, delBtn);
+      chip.append(labelBtn, privBtn, stdBtn, delBtn);
       commonWordsListEl.appendChild(chip);
     }
   }
@@ -2575,6 +2623,15 @@ function renderRefineList() {
     const nodeActions = document.createElement('div');
     nodeActions.className = 'post-actions';
     nodeActions.style.marginLeft = 'auto';
+
+    const { privBtn, stdBtn } = createPrivateAndStdButtons({
+      category: node.category || 'unsorted',
+      title: node.title,
+      summary: node.summary || '',
+      compact: true,
+      onChange: () => renderRefineList(),
+    });
+    nodeActions.append(privBtn, stdBtn);
 
     const editNodeBtn = document.createElement('button');
     editNodeBtn.type = 'button';
@@ -4299,6 +4356,7 @@ if (promoteAllPlacesBtnEl) {
     if (placesCache.length === 0) return;
     let added = 0;
     for (const entry of placesCache) {
+      if (isPrivateItem(entry.name)) continue;
       const ok = await apiPromoteToStandard(
         'place',
         entry.name,
@@ -4306,10 +4364,11 @@ if (promoteAllPlacesBtnEl) {
       );
       if (ok) added += 1;
     }
+    renderPlacesList();
     showToast(
       added > 0
         ? `Saved ${added} place${added === 1 ? '' : 's'} to standard.toml`
-        : 'All places are already in standard.toml'
+        : 'All non-private places are already in standard.toml'
     );
   });
 }
@@ -4338,6 +4397,7 @@ if (promoteAllActivitiesBtnEl) {
     if (activityNodes.length === 0) return;
     let added = 0;
     for (const node of activityNodes) {
+      if (isPrivateItem(node.title)) continue;
       const ok = await apiPromoteToStandard(
         node.category,
         node.title,
@@ -4345,10 +4405,12 @@ if (promoteAllActivitiesBtnEl) {
       );
       if (ok) added += 1;
     }
+    renderActivitiesGrid();
+    renderAllCategoryLists();
     showToast(
       added > 0
         ? `Saved ${added} activit${added === 1 ? 'y' : 'ies'} to standard.toml`
-        : 'All activities are already in standard.toml'
+        : 'All non-private activities are already in standard.toml'
     );
   });
 }
