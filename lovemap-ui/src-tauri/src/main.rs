@@ -211,6 +211,29 @@ fn load_personal_photos() -> Result<BTreeMap<String, String>, String> {
 }
 
 #[tauri::command]
+fn save_personal_places(places_json: String) -> Result<bool, String> {
+    let pack_path = resolve_personal_pack_path();
+    let personal_dir = pack_path
+        .parent()
+        .ok_or_else(|| "cannot resolve packs directory".to_string())?
+        .join("personal");
+    std::fs::create_dir_all(&personal_dir).map_err(|e| e.to_string())?;
+    std::fs::write(personal_dir.join("places.json"), places_json).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn load_personal_places() -> Result<Option<String>, String> {
+    let pack_path = resolve_personal_pack_path();
+    let path = pack_path
+        .parent()
+        .ok_or_else(|| "cannot resolve packs directory".to_string())?
+        .join("personal")
+        .join("places.json");
+    Ok(std::fs::read_to_string(path).ok())
+}
+
+#[tauri::command]
 fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String> {
     let pack_path = resolve_personal_pack_path();
     let src_dir = pack_path
@@ -358,6 +381,8 @@ fn main() {
             export_pack_folder,
             save_personal_photo,
             load_personal_photos,
+            save_personal_places,
+            load_personal_places,
             import_pack_toml,
             import_zip_bytes,
             create_post,
