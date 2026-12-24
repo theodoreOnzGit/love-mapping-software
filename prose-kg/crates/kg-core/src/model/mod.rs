@@ -76,23 +76,23 @@ impl NodeCategory {
     }
 }
 
-/// How constituent nodes are joined into a compound node (e.g. "Elishah's home", "I with Elishah", or a solidified event).
+/// How constituent nodes are joined into a compound node (e.g. "Alice's home", "I with Alice", or a solidified event).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CompoundKind {
-    /// Possessive / ownership join (`belongs_to`), e.g. `Elishah` + `home` -> `"Elishah's home"`.
+    /// Possessive / ownership join (`belongs_to`), e.g. `home` belongs to `Alice` -> `"Alice's home"`.
     #[default]
     Possessive,
-    /// Group / accompaniment join (`with` / `and`), e.g. `I` + `Elishah` -> `"I with Elishah"`.
+    /// Group / accompaniment join (`with` / `and`), e.g. `I` + `Alice` -> `"I with Alice"`.
     Group,
-    /// Solidified action/event phrase, e.g. `"I with Elishah went movies"`.
+    /// Solidified action/event phrase, e.g. `"I with Alice went movies"`.
     Event,
 }
 
 /// Structural provenance of a compound node formed by joining constituent nodes & edges.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Compound {
-    /// Constituent node IDs in order (e.g. `["elishah", "home"]` or `["elishah", "sister", "dog"]`).
+    /// Constituent node IDs in order (e.g. `["alice", "home"]` or `["alice", "sister", "dog"]`).
     #[serde(default)]
     pub parts: Vec<String>,
     /// Internal edges joining the constituent nodes (e.g. `belongs_to`).
@@ -100,6 +100,30 @@ pub struct Compound {
     pub edges: Vec<Edge>,
     #[serde(default)]
     pub kind: CompoundKind,
+}
+
+impl Compound {
+    /// Formats a possessive compound label for both forward (`A belongs to B` -> `"B's A"`)
+    /// and reverse/ownership (`A owns B` -> `"A's B"`) directions.
+    pub fn format_possessive(from_label: &str, to_label: &str, note: Option<&str>) -> String {
+        let is_owner_first = note
+            .map(str::trim)
+            .is_some_and(|n| {
+                n.eq_ignore_ascii_case("owns")
+                    || n.eq_ignore_ascii_case("own")
+                    || n.eq_ignore_ascii_case("possesses")
+                    || n.eq_ignore_ascii_case("possess")
+                    || n.eq_ignore_ascii_case("has")
+                    || n == "'s"
+                    || n == "’s"
+            });
+        let (owner, thing) = if is_owner_first {
+            (from_label.trim(), to_label.trim())
+        } else {
+            (to_label.trim(), from_label.trim())
+        };
+        alloc::format!("{owner}'s {thing}")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -469,25 +493,44 @@ mod tests {
     #[test]
     fn compound_node_preserves_parts_and_edges() {
         let edge = Edge {
-            from: "elishah".to_string(),
-            to: "home".to_string(),
+            from: "home".to_string(),
+            to: "alice".to_string(),
             kind: EdgeKind::BelongsTo,
             modality: Modality::Fact,
             note: None,
             citation: None,
         };
         let node = Node::new_compound(
-            "elishahs-home".to_string(),
-            "Elishah's home".to_string(),
-            vec!["elishah".to_string(), "home".to_string()],
+            "alices-home".to_string(),
+            Compound::format_possessive("home", "Alice", None),
+            vec!["alice".to_string(), "home".to_string()],
             vec![edge.clone()],
             CompoundKind::Possessive,
         );
         assert!(node.is_compound());
+        assert_eq!(node.title, "Alice's home");
         assert_eq!(node.category, NodeCategory::Compound);
         let compound = node.compound.as_ref().expect("compound metadata");
-        assert_eq!(compound.parts, vec!["elishah".to_string(), "home".to_string()]);
+        assert_eq!(compound.parts, vec!["alice".to_string(), "home".to_string()]);
         assert_eq!(compound.edges, vec![edge]);
         assert_eq!(compound.kind, CompoundKind::Possessive);
+
+        // Both directions: "home belongs to Alice" and "Alice owns home" -> "Alice's home"
+        assert_eq!(
+            Compound::format_possessive("home", "Alice", None),
+            "Alice's home"
+        );
+        assert_eq!(
+            Compound::format_possessive("home", "Alice", Some("belongs to")),
+            "Alice's home"
+        );
+        assert_eq!(
+            Compound::format_possessive("Alice", "home", Some("owns")),
+            "Alice's home"
+        );
+        assert_eq!(
+            Compound::format_possessive("Alice", "cat", Some("'s")),
+            "Alice's cat"
+        );
     }
 }
