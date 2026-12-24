@@ -632,12 +632,29 @@ function loadPlacePhotos() {
   }
 }
 
-function savePlacePhoto(placeName, dataUrl) {
+function getPlacePhotoList(photosMap, key) {
+  const raw = photosMap[String(key || '').trim().toLowerCase()];
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  if (typeof raw === 'string') {
+    if (raw.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter(Boolean);
+      } catch {}
+    }
+    return [raw];
+  }
+  return [];
+}
+
+function savePlacePhotosList(placeName, list) {
   const key = String(placeName || '').trim().toLowerCase();
   if (!key) return;
   const photos = loadPlacePhotos();
-  if (dataUrl) {
-    photos[key] = dataUrl;
+  const clean = Array.isArray(list) ? list.filter(Boolean) : [];
+  if (clean.length > 0) {
+    photos[key] = clean;
   } else {
     delete photos[key];
   }
@@ -645,8 +662,124 @@ function savePlacePhoto(placeName, dataUrl) {
     localStorage.setItem(STORAGE_PLACE_PHOTOS_KEY, JSON.stringify(photos));
   } catch {}
   if (invoke) {
-    invoke('save_personal_photo', { key: `place:${key}`, dataUrl: dataUrl || null }).catch(() => {});
+    invoke('save_personal_photo', {
+      key: `place:${key}`,
+      dataUrl: clean.length > 0 ? JSON.stringify(clean) : null,
+    }).catch(() => {});
   }
+}
+
+function appendPlacePhotoFiles(placeKey, files, onDone) {
+  const imageFiles = Array.from(files || []).filter((f) => f && f.type.startsWith('image/'));
+  if (imageFiles.length === 0) return;
+  const current = getPlacePhotoList(loadPlacePhotos(), placeKey);
+  let remaining = imageFiles.length;
+  for (const file of imageFiles) {
+    readImageFileAsDataUrl(file, (dataUrl) => {
+      if (dataUrl) current.push(dataUrl);
+      remaining -= 1;
+      if (remaining === 0) {
+        savePlacePhotosList(placeKey, current);
+        onDone(imageFiles.length);
+      }
+    });
+  }
+}
+
+function buildMultiPhotoZone(photoKey, label, onRefresh) {
+  const wrap = document.createElement('div');
+  wrap.style.display = 'flex';
+  wrap.style.flexDirection = 'column';
+  wrap.style.gap = '0.35rem';
+
+  const list = getPlacePhotoList(loadPlacePhotos(), photoKey);
+
+  const photoZone = document.createElement('div');
+  photoZone.className = 'profile-photo-zone';
+  photoZone.title = 'Drop one or more photos here, or click to upload';
+
+  if (list.length > 0) {
+    const img = document.createElement('img');
+    img.className = 'profile-photo-img';
+    img.src = list[0];
+    img.alt = `${label} photo`;
+    photoZone.appendChild(img);
+  } else {
+    photoZone.textContent = 'Drop photos or click';
+  }
+
+  const photoInput = document.createElement('input');
+  photoInput.type = 'file';
+  photoInput.accept = 'image/*';
+  photoInput.multiple = true;
+  photoInput.hidden = true;
+  photoInput.addEventListener('change', () => {
+    const files = photoInput.files;
+    photoInput.value = '';
+    appendPlacePhotoFiles(photoKey, files, (n) => {
+      onRefresh();
+      showToast(`Added ${n} photo${n === 1 ? '' : 's'} to "${label}"`);
+    });
+  });
+
+  photoZone.addEventListener('click', () => photoInput.click());
+  photoZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    photoZone.classList.add('is-drop-target');
+  });
+  photoZone.addEventListener('dragleave', () => {
+    photoZone.classList.remove('is-drop-target');
+  });
+  photoZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    photoZone.classList.remove('is-drop-target');
+    appendPlacePhotoFiles(photoKey, e.dataTransfer?.files, (n) => {
+      onRefresh();
+      showToast(`Added ${n} photo${n === 1 ? '' : 's'} to "${label}"`);
+    });
+  });
+
+  wrap.append(photoZone, photoInput);
+
+  if (list.length > 0) {
+    const thumbs = document.createElement('div');
+    thumbs.className = 'photo-thumbs';
+    list.forEach((src, idx) => {
+      const tw = document.createElement('div');
+      tw.className = 'photo-thumb-wrap';
+      const ti = document.createElement('img');
+      ti.className = 'photo-thumb-img';
+      ti.src = src;
+      ti.alt = `${label} ${idx + 1}`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'photo-thumb-del';
+      del.textContent = '×';
+      del.title = 'Remove photo';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = list.filter((_, i) => i !== idx);
+        savePlacePhotosList(photoKey, next);
+        onRefresh();
+      });
+      tw.append(ti, del);
+      thumbs.appendChild(tw);
+    });
+    const addMore = document.createElement('button');
+    addMore.type = 'button';
+    addMore.className = 'secondary-btn small-btn';
+    addMore.textContent = '+';
+    addMore.title = 'Add more photos';
+    addMore.addEventListener('click', () => photoInput.click());
+    thumbs.appendChild(addMore);
+    wrap.appendChild(thumbs);
+  }
+
+  return wrap;
+}
+
+function savePlacePhoto(placeName, dataUrl) {
+  savePlacePhotosList(placeName, dataUrl ? [dataUrl] : []);
 }
 
 function renderPlacesList() {
@@ -711,63 +844,7 @@ function renderPlacesList() {
     catBadge.className = 'profile-role-badge';
     catBadge.textContent = PLACE_CATEGORY_LABELS[entry.category] || 'Area';
 
-    const photoZone = document.createElement('div');
-    photoZone.className = 'profile-photo-zone';
-    photoZone.title = 'Drop a photo here or click to upload';
-
-    const savedPhoto = photos[place.toLowerCase()];
-    if (savedPhoto) {
-      const img = document.createElement('img');
-      img.className = 'profile-photo-img';
-      img.src = savedPhoto;
-      img.alt = `${place} photo`;
-      const clearBtn = document.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'profile-photo-clear';
-      clearBtn.textContent = '×';
-      clearBtn.title = 'Remove photo';
-      clearBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        savePlacePhoto(place, null);
-        renderPlacesList();
-      });
-      photoZone.append(img, clearBtn);
-    } else {
-      photoZone.textContent = 'Drop photo or click';
-    }
-
-    const photoInput = document.createElement('input');
-    photoInput.type = 'file';
-    photoInput.accept = 'image/*';
-    photoInput.hidden = true;
-    photoInput.addEventListener('change', () => {
-      const file = photoInput.files?.[0];
-      photoInput.value = '';
-      readImageFileAsDataUrl(file, (dataUrl) => {
-        savePlacePhoto(place, dataUrl);
-        renderPlacesList();
-        showToast(`Updated photo for "${place}"`);
-      });
-    });
-
-    photoZone.addEventListener('click', () => photoInput.click());
-    photoZone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      photoZone.classList.add('is-drop-target');
-    });
-    photoZone.addEventListener('dragleave', () => {
-      photoZone.classList.remove('is-drop-target');
-    });
-    photoZone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      photoZone.classList.remove('is-drop-target');
-      const file = e.dataTransfer?.files?.[0];
-      readImageFileAsDataUrl(file, (dataUrl) => {
-        savePlacePhoto(place, dataUrl);
-        renderPlacesList();
-        showToast(`Updated photo for "${place}"`);
-      });
-    });
+    const photoWidget = buildMultiPhotoZone(place, place, renderPlacesList);
 
     const footer = document.createElement('div');
     footer.className = 'place-card-footer';
@@ -867,7 +944,7 @@ function renderPlacesList() {
     rightBtns.append(stdBtn, mapBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
-    card.append(catBadge, photoZone, photoInput, footer, mapFrame);
+    card.append(catBadge, photoWidget, footer, mapFrame);
 
     if (entry.areas && entry.areas.length > 0) {
       const areaChips = document.createElement('div');
@@ -1115,63 +1192,7 @@ function renderActivitiesGrid() {
     }
 
     const photoKey = `activity:${node.id}`;
-    const photoZone = document.createElement('div');
-    photoZone.className = 'profile-photo-zone';
-    photoZone.title = 'Drop a photo here or click to upload';
-
-    const savedPhoto = photos[photoKey];
-    if (savedPhoto) {
-      const img = document.createElement('img');
-      img.className = 'profile-photo-img';
-      img.src = savedPhoto;
-      img.alt = `${node.title} photo`;
-      const clearBtn = document.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'profile-photo-clear';
-      clearBtn.textContent = '×';
-      clearBtn.title = 'Remove photo';
-      clearBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        savePlacePhoto(photoKey, null);
-        renderActivitiesGrid();
-      });
-      photoZone.append(img, clearBtn);
-    } else {
-      photoZone.textContent = 'Drop photo or click';
-    }
-
-    const photoInput = document.createElement('input');
-    photoInput.type = 'file';
-    photoInput.accept = 'image/*';
-    photoInput.hidden = true;
-    photoInput.addEventListener('change', () => {
-      const file = photoInput.files?.[0];
-      photoInput.value = '';
-      readImageFileAsDataUrl(file, (dataUrl) => {
-        savePlacePhoto(photoKey, dataUrl);
-        renderActivitiesGrid();
-        showToast(`Updated photo for "${node.title}"`);
-      });
-    });
-
-    photoZone.addEventListener('click', () => photoInput.click());
-    photoZone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      photoZone.classList.add('is-drop-target');
-    });
-    photoZone.addEventListener('dragleave', () => {
-      photoZone.classList.remove('is-drop-target');
-    });
-    photoZone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      photoZone.classList.remove('is-drop-target');
-      const file = e.dataTransfer?.files?.[0];
-      readImageFileAsDataUrl(file, (dataUrl) => {
-        savePlacePhoto(photoKey, dataUrl);
-        renderActivitiesGrid();
-        showToast(`Updated photo for "${node.title}"`);
-      });
-    });
+    const photoWidget = buildMultiPhotoZone(photoKey, node.title, renderActivitiesGrid);
 
     const footer = document.createElement('div');
     footer.className = 'place-card-footer';
@@ -1238,7 +1259,7 @@ function renderActivitiesGrid() {
     rightBtns.append(stdBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
-    card.append(badgesWrap, photoZone, photoInput, footer);
+    card.append(badgesWrap, photoWidget, footer);
     activitiesGridListEl.appendChild(card);
   }
 }
