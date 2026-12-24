@@ -3487,6 +3487,7 @@ function renderComposerMap() {
     connectedConfirmedNodes.add(e.to);
   }
 
+  let hiddenNodeCount = 0;
   composerMapNodesEl.innerHTML = '';
   for (const item of items) {
     const sIdx = itemSentenceIdx.has(item.key) ? itemSentenceIdx.get(item.key) : 0;
@@ -3495,10 +3496,14 @@ function renderComposerMap() {
       !connectedConfirmedNodes.has(item.key) &&
       sIdx > activeSentenceIdx;
 
+    if (isDimmed) {
+      hiddenNodeCount += 1;
+      continue;
+    }
+
     const el = document.createElement('div');
     const classes = ['map-node'];
     if (item.isHashtag) classes.push('is-hashtag');
-    if (isDimmed) classes.push('is-dimmed');
     el.className = classes.join(' ');
     el.draggable = true;
     el.dataset.mapKey = item.key;
@@ -3626,18 +3631,27 @@ function renderComposerMap() {
     composerMapNodesEl.appendChild(el);
   }
 
-  // Combine confirmed edges + auto-proposed edges for rendering
+  // Combine confirmed edges + active (non-dimmed) auto-proposed edges for rendering
   const allEdges = [];
   for (let idx = 0; idx < pendingEdges.length; idx += 1) {
     allEdges.push({ ...pendingEdges[idx], confirmed: true, dimmed: false, confirmedIdx: idx });
   }
   for (const prop of proposedEdges) {
     if (confirmedPairs.has(prop.pairKey)) continue;
+    if (prop.sentenceIdx > activeSentenceIdx) continue;
     allEdges.push({
       ...prop,
       confirmed: false,
-      dimmed: prop.sentenceIdx > activeSentenceIdx,
+      dimmed: false,
     });
+  }
+
+  if (hiddenNodeCount > 0) {
+    const moreHint = document.createElement('span');
+    moreHint.className = 'muted';
+    moreHint.style.fontSize = '0.76rem';
+    moreHint.textContent = `+${hiddenNodeCount} more queued — confirm above to reveal`;
+    composerMapNodesEl.appendChild(moreHint);
   }
 
   composerMapEdgesEl.innerHTML = '';
