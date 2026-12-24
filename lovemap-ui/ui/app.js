@@ -146,8 +146,8 @@ const toastEl = document.getElementById('toast');
 const toastMessageEl = document.getElementById('toast-message');
 const toastActionEl = document.getElementById('toast-action');
 
-const EDGE_KINDS = ['relates_to', 'alias_of', 'caused_by', 'supported_by', 'solved_by'];
-const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe', 'belongs_to'];
+const EDGE_KINDS = ['relates_to', 'belongs_to', 'alias_of', 'caused_by', 'supported_by', 'solved_by'];
+const MODALITIES = ['fact', 'want', 'negated', 'past', 'maybe'];
 const BUILTIN_CONNECTOR_CUES = [
   'relates to',
   'caused by',
@@ -3123,15 +3123,11 @@ function inferModalityFromBridge(bridgeText) {
   if (/\b(might|maybe|probably|possibly)\b/.test(lower)) {
     return 'maybe';
   }
-  if (/(?:'s|’s)\b|\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of|owns?|possess(?:es)?)\b/.test(lower)) {
-    return 'belongs_to';
-  }
   return 'fact';
 }
 
 function modalityLabel(m) {
   if (m === 'negated') return 'not';
-  if (m === 'belongs_to') return 'belongs to';
   return m || 'fact';
 }
 
@@ -3148,6 +3144,9 @@ function inferEdgeFromBridge(bridgeText) {
     }
   }
   // 2. Built-in directional/semantic cues
+  if (/(?:'s|’s)\b|\b(belongs?\s+to|belonging\s+to|owned\s+by|part\s+of|owns?|possess(?:es)?)\b/.test(lower)) {
+    return { kind: 'belongs_to', modality, note: null };
+  }
   if (/\b(because|due to|caused|from)\b/.test(lower)) {
     return { kind: 'caused_by', modality, note: null };
   }

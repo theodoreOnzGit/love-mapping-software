@@ -185,6 +185,7 @@ pub enum EdgeKind {
     HasProperty,
     AliasOf,
     RelatesTo,
+    BelongsTo,
 
     // Tension (risks, causes, negative constraints)
     CausedBy,
@@ -234,7 +235,6 @@ pub enum Modality {
     Negated,
     Past,
     Maybe,
-    BelongsTo,
 }
 
 impl Modality {
