@@ -492,6 +492,24 @@ async function apiAddCustomConnector(phrase, kind) {
   return ok;
 }
 
+async function apiPromoteToStandard(category, title, summary = '') {
+  const slug = String(title || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-');
+  if (!slug) return false;
+  const node = {
+    id: `std:${category}:${slug}`,
+    title: String(title).trim(),
+    aliases: [],
+    summary,
+  };
+  if (invoke) {
+    return invoke('promote_node_to_standard', { node });
+  }
+  return true;
+}
+
 async function apiListStandardEdges() {
   if (invoke) {
     standardEdgesCache = await invoke('list_standard_edges');
@@ -791,11 +809,27 @@ function renderPlacesList() {
       showToast(`Deleted place "${place}"`);
     });
 
+    const stdBtn = document.createElement('button');
+    stdBtn.type = 'button';
+    stdBtn.className = 'map-edge-custom-btn';
+    stdBtn.textContent = '★ Std';
+    stdBtn.title = `Save "${place}" to standard glossary (standard.toml)`;
+    stdBtn.addEventListener('click', async () => {
+      const ok = await apiPromoteToStandard(
+        'place',
+        place,
+        `${PLACE_CATEGORY_LABELS[entry.category] || 'Place'}${entry.areas?.length ? ` (${entry.areas.join(', ')})` : ''}`
+      );
+      showToast(
+        ok ? `Saved "${place}" to standard.toml` : `"${place}" is already in standard.toml`
+      );
+    });
+
     const rightBtns = document.createElement('div');
     rightBtns.style.display = 'inline-flex';
     rightBtns.style.alignItems = 'center';
     rightBtns.style.gap = '0.2rem';
-    rightBtns.append(mapBtn, delBtn);
+    rightBtns.append(stdBtn, mapBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
     card.append(catBadge, photoZone, photoInput, footer, mapFrame);
@@ -897,6 +931,18 @@ function renderFoodList() {
       input.select();
     });
 
+    const stdBtn = document.createElement('button');
+    stdBtn.type = 'button';
+    stdBtn.className = 'map-edge-custom-btn';
+    stdBtn.textContent = '★';
+    stdBtn.title = `Save "${item}" to standard glossary (standard.toml)`;
+    stdBtn.addEventListener('click', async () => {
+      const ok = await apiPromoteToStandard('food', item, 'Food');
+      showToast(
+        ok ? `Saved "${item}" to standard.toml` : `"${item}" is already in standard.toml`
+      );
+    });
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'alias-remove-btn';
@@ -910,7 +956,7 @@ function renderFoodList() {
       showToast(`Deleted "${item}" from Food`);
     });
 
-    chip.append(labelBtn, delBtn);
+    chip.append(labelBtn, stdBtn, delBtn);
     glossaryFoodListEl.appendChild(chip);
   }
 }
@@ -1265,6 +1311,18 @@ function renderDictionaryLists() {
         input.select();
       });
 
+      const stdBtn = document.createElement('button');
+      stdBtn.type = 'button';
+      stdBtn.className = 'map-edge-custom-btn';
+      stdBtn.textContent = '★';
+      stdBtn.title = `Save "${w}" to standard glossary (standard.toml)`;
+      stdBtn.addEventListener('click', async () => {
+        const ok = await apiPromoteToStandard('common', w, 'Common word');
+        showToast(
+          ok ? `Saved "${w}" to standard.toml` : `"${w}" is already in standard.toml`
+        );
+      });
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'alias-remove-btn';
@@ -1275,7 +1333,7 @@ function renderDictionaryLists() {
         showToast(`Deleted "${w}" from common_words.toml`);
       });
 
-      chip.append(labelBtn, delBtn);
+      chip.append(labelBtn, stdBtn, delBtn);
       commonWordsListEl.appendChild(chip);
     }
   }
