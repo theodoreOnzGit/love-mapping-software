@@ -266,7 +266,12 @@
       <div id="view-activities" class="view" hidden>
         <section class="card dictionary-card" aria-label="Activities">
           <div class="dictionary-col">
-            <h3>Activities <span class="muted">food, movies, games, hobbies with photos</span></h3>
+            <div class="feed-header" style="margin: 0 0 0.45rem;">
+              <h3 style="margin: 0;">Activities <span class="muted">food, movies, games, hobbies with photos</span></h3>
+              <button type="button" id="promote-all-activities-btn" class="secondary-btn small-btn">
+                Save all to standard.toml
+              </button>
+            </div>
             <form id="add-activity-form" class="add-alias-form">
               <input
                 type="text"
