@@ -612,6 +612,9 @@ function savePlacePhoto(placeName, dataUrl) {
   try {
     localStorage.setItem(STORAGE_PLACE_PHOTOS_KEY, JSON.stringify(photos));
   } catch {}
+  if (invoke) {
+    invoke('save_personal_photo', { key: `place:${key}`, dataUrl: dataUrl || null }).catch(() => {});
+  }
 }
 
 function renderPlacesList() {
@@ -3373,6 +3376,9 @@ function saveProfilePhoto(profileId, dataUrl) {
   try {
     localStorage.setItem(STORAGE_PROFILE_PHOTOS_KEY, JSON.stringify(photos));
   } catch {}
+  if (invoke) {
+    invoke('save_personal_photo', { key: `profile:${profileId}`, dataUrl: dataUrl || null }).catch(() => {});
+  }
 }
 
 function readImageFileAsDataUrl(file, onDone) {
@@ -4229,6 +4235,23 @@ async function init() {
   await apiListCommonWords();
   await apiListCustomConnectors();
   await apiListStandardEdges();
+  if (invoke) {
+    try {
+      const diskPhotos = await invoke('load_personal_photos');
+      if (diskPhotos && typeof diskPhotos === 'object') {
+        const prof = loadProfilePhotos();
+        const plc = loadPlacePhotos();
+        for (const [k, v] of Object.entries(diskPhotos)) {
+          if (k.startsWith('profile:')) prof[k.slice(8)] = v;
+          else if (k.startsWith('place:')) plc[k.slice(6)] = v;
+        }
+        try {
+          localStorage.setItem(STORAGE_PROFILE_PHOTOS_KEY, JSON.stringify(prof));
+          localStorage.setItem(STORAGE_PLACE_PHOTOS_KEY, JSON.stringify(plc));
+        } catch {}
+      }
+    } catch {}
+  }
   loadPlaces();
   loadFood();
   renderPlacesList();

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use kg_client::capture::{LinkSuggestion, MemoryPost};
@@ -150,6 +151,65 @@ fn export_pack_toml(state: State<'_, AppState>) -> Result<String, String> {
     state.client.export_pack_toml()
 }
 
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<usize> {
+    let mut count = 0usize;
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)?.flatten() {
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            count += copy_dir_recursive(&from, &to)?;
+        } else if from.is_file() {
+            std::fs::copy(&from, &to)?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+fn save_personal_photo(key: String, data_url: Option<String>) -> Result<bool, String> {
+    let pack_path = resolve_personal_pack_path();
+    let photos_dir = pack_path
+        .parent()
+        .ok_or_else(|| "cannot resolve packs directory".to_string())?
+        .join("personal")
+        .join("photos");
+    std::fs::create_dir_all(&photos_dir).map_err(|e| e.to_string())?;
+    let index_path = photos_dir.join("photos.json");
+    let mut map: BTreeMap<String, String> = std::fs::read_to_string(&index_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    match data_url {
+        Some(url) if !url.trim().is_empty() => {
+            map.insert(key, url);
+        }
+        _ => {
+            map.remove(&key);
+        }
+    }
+    let rendered = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
+    std::fs::write(index_path, rendered).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn load_personal_photos() -> Result<BTreeMap<String, String>, String> {
+    let pack_path = resolve_personal_pack_path();
+    let index_path = pack_path
+        .parent()
+        .ok_or_else(|| "cannot resolve packs directory".to_string())?
+        .join("personal")
+        .join("photos")
+        .join("photos.json");
+    let map: BTreeMap<String, String> = std::fs::read_to_string(&index_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    Ok(map)
+}
+
 #[tauri::command]
 fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String> {
     let pack_path = resolve_personal_pack_path();
@@ -182,6 +242,11 @@ fn export_pack_folder(last_dir: Option<String>) -> Result<Option<String>, String
             std::fs::copy(&src, target_dir.join(name)).map_err(|e| e.to_string())?;
             copied += 1;
         }
+    }
+    let personal_dir = src_dir.join("personal");
+    if personal_dir.is_dir() {
+        copied += copy_dir_recursive(&personal_dir, &target_dir.join("personal"))
+            .map_err(|e| e.to_string())?;
     }
     Ok(Some(format!(
         "{}|Exported {copied} file(s) to {}",
@@ -291,6 +356,8 @@ fn main() {
             rename_alias,
             export_pack_toml,
             export_pack_folder,
+            save_personal_photo,
+            load_personal_photos,
             import_pack_toml,
             import_zip_bytes,
             create_post,
