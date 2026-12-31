@@ -2,6 +2,8 @@
 
 Manual and automated verification checklist for `lovemap-ui/ui/` across **Web**, **Tauri (Desktop)**, and **Android WebView**.
 
+> **Agent Visual-Check Rule (Screenshot-Only):** When an agent evaluates UI changes, **do not click around interactively** (to avoid repeated permission prompts). Capture and inspect **screenshots** of the pages at desktop (`1280px`) and mobile (`375px`) widths to verify layout, proportions, overflow, and styling, and **share the screenshots with the maintainer** so they can verify them too; leave interactive click-through verification to the maintainer.
+
 ## 1. Layout, Navigation & Overflow Checks
 - **No overflowing tabs:** Test the top navigation bar (`New Post`, `Love Map`, `Couple Profile`, `Places`, `See Glossary`) and sub-tabs at both desktop (`1280px`) and mobile (`375px`) widths. Tabs must wrap or scroll cleanly with **zero horizontal page overflow** and no clipped/overlapping labels or badges.
 - **No clipped modals/popovers:** Verify dropdowns (connector picker, modality picker, fuzzy-find lists) and the Undo toast stay inside the viewport on narrow screens.

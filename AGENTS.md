@@ -89,7 +89,7 @@ cargo check --release --manifest-path ../lovemap-ui/src-tauri/Cargo.toml
 cargo install --path crates/kg-lsp
 ```
 
-- **UI verification (`lovemap-ui/`) (HARD RULE):** Every time you change `lovemap-ui/ui/` or `lovemap-ui/src-tauri/`, you **must** evaluate the UI against [`docs/UI_TEST_GUIDE.md`](docs/UI_TEST_GUIDE.md) (including desktop `1280px` & mobile `375px` tab-overflow checks, map zoom/recentralise checks, and console hygiene) and report the pass/fail results before considering the change done.
+- **UI verification (`lovemap-ui/`) (HARD RULE):** Every time you change `lovemap-ui/ui/` or `lovemap-ui/src-tauri/`, capture, inspect, and **share screenshots** of the pages with the maintainer against [`docs/UI_TEST_GUIDE.md`](docs/UI_TEST_GUIDE.md) at desktop (`1280px`) and mobile (`375px`) widths to verify layout, proportions, tab overflow, and map controls (**screenshot-only — do not click around interactively**; leave interactive verification to the maintainer).
 
 Report which checks ran and their results. Do not claim Neovim or browser UI behavior is verified unless it was actually exercised.
 
