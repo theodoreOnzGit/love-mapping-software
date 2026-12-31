@@ -161,3 +161,5 @@ cargo watch -c -x "check --workspace" -s "cargo install --path crates/kg-lsp"
 
 # License 
 AGPL-v3 or Later
+
+See [`NOTICE`](NOTICE) for third-party open-licensed taxonomy and lexical attributions (`OpenStreetMap id-tagging-schema`, `Wikidata`, `Schema.org`, `ConceptNet 5`, and `Open English WordNet`).
