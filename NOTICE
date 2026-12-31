@@ -1,0 +1,27 @@
+# Third-Party Taxonomy & Lexical Attributions
+
+`love-mapping-software` (`prose-kg`) is licensed under **AGPL-3.0-or-later**.
+The curated starter packs under `prose-kg/packs/standard.toml` and
+`prose-kg/packs/predicates_en.toml` incorporate distilled concepts and
+taxonomic structure inspired by the following commercial-friendly, open-licensed
+resources (no NonCommercial / `CC-BY-NC` data is included):
+
+1. **OpenStreetMap `id-tagging-schema`** — Place categories
+   - Source: https://github.com/openstreetmap/id-tagging-schema
+   - License: ISC License
+
+2. **Wikidata** — Singapore neighbourhoods, landmarks, and local food concepts
+   - Source: https://www.wikidata.org/
+   - License: CC0 1.0 Universal (Public Domain Dedication)
+
+3. **Schema.org** — `Action` / Activities upper ontology
+   - Source: https://schema.org/
+   - License: Creative Commons Attribution-ShareAlike 3.0 Unported (CC-BY-SA 3.0)
+
+4. **ConceptNet 5** — Commonsense relational edge taxonomy (Stage / Tension / Release)
+   - Source: https://conceptnet.io/
+   - License: Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA 4.0)
+
+5. **Open English WordNet (OEWN)** — English lexical cues and synonym groupings
+   - Source: https://en-word.net/
+   - License: Creative Commons Attribution 4.0 International (CC-BY 4.0)

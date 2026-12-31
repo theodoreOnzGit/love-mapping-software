@@ -41,4 +41,25 @@ mod tests {
         let parsed = parse_pack_toml(&raw).expect("serialized TOML should parse back");
         assert_eq!(parsed, pack);
     }
+
+    #[test]
+    fn embedded_standard_pack_parses_with_unique_node_ids_and_categories() {
+        let pack = parse_standard_pack().expect("embedded standard.toml must parse cleanly");
+        assert_eq!(pack.id, "standard");
+
+        let mut seen = alloc::collections::BTreeSet::new();
+        for node in &pack.nodes {
+            assert!(
+                seen.insert(node.id.as_str()),
+                "duplicate node id in standard.toml: {}",
+                node.id
+            );
+        }
+
+        assert!(pack.nodes.iter().any(|n| n.id == "std:place:cafe"));
+        assert!(pack.nodes.iter().any(|n| n.id == "std:place:sg_kovan"));
+        assert!(pack.nodes.iter().any(|n| n.id == "std:food:kopi"));
+        assert!(pack.nodes.iter().any(|n| n.id == "std:activity:dining"));
+        assert!(pack.nodes.len() >= 90);
+    }
 }
