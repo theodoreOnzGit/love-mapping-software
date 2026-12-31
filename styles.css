@@ -68,6 +68,13 @@ body {
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-btn {
@@ -83,6 +90,8 @@ body {
   padding: 0.35rem 0.85rem;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab-btn.active {
@@ -386,7 +395,7 @@ input[type="text"]:focus {
 
 .map-context-row {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.4fr);
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 0.55rem;
   margin-bottom: 0.55rem;
 }
@@ -395,6 +404,7 @@ input[type="text"]:focus {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  min-width: 0;
   padding: 0.25rem 0.55rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1421,4 +1431,19 @@ button:disabled {
   padding-top: 0.55rem;
   border-top: 1px solid var(--border);
   font-size: 0.84rem;
+}
+
+.lovemap-viewport {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  cursor: grab;
+}
+
+.lovemap-viewport.panning {
+  cursor: grabbing;
+}
+
+.lovemap-edges-svg {
+  overflow: visible;
 }

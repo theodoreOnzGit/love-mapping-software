@@ -1,5 +1,5 @@
 // Thematic Love Map Draft View (ADR-18 / ADR-19)
-// Dedicated spatial canvas for dragging, grouping, and connecting memories & life-planning nodes.
+// Dedicated spatial canvas for dragging, panning, zooming, grouping, and connecting nodes.
 (function initThematicLoveMap() {
   const STORAGE_KEY = 'lovemap_thematic_canvas_v1';
   const THEMES = [
@@ -14,6 +14,7 @@
 
   const themeBarEl = document.getElementById('lm-theme-bar');
   const canvasEl = document.getElementById('lm-canvas');
+  const viewportEl = document.getElementById('lm-viewport');
   const edgesSvgEl = document.getElementById('lm-edges-svg');
   const nodesLayerEl = document.getElementById('lm-nodes-layer');
   const inspectorEl = document.getElementById('lm-inspector');
@@ -23,21 +24,28 @@
   const connectToggleBtn = document.getElementById('lm-connect-toggle');
   const syncPostsBtn = document.getElementById('lm-sync-posts-btn');
   const tidyBtn = document.getElementById('lm-tidy-btn');
+  const zoomInBtn = document.getElementById('lm-zoom-in-btn');
+  const zoomOutBtn = document.getElementById('lm-zoom-out-btn');
+  const recentraliseBtn = document.getElementById('lm-recentralise-btn');
   const tabLovemapBtn = document.getElementById('tab-lovemap');
+  const statsEl = document.getElementById('lovemap-overview-stats');
 
-  if (!canvasEl || !edgesSvgEl || !nodesLayerEl) return;
+  if (!canvasEl || !viewportEl || !edgesSvgEl || !nodesLayerEl) return;
 
   let activeTheme = 'All';
   let connectMode = false;
   let connectSourceId = null;
   let selectedNodeId = null;
+  let zoom = 1;
+  let panX = 0;
+  let panY = 0;
 
   const DEFAULT_STATE = {
     nodes: [
-      { id: 'lm:kovan', title: 'Kovan First Dinner', theme: 'Memories', x: 90, y: 80, link: '' },
-      { id: 'lm:touch', title: 'TOUCH Marriage Prep', theme: 'Wedding & Events', x: 340, y: 70, link: '' },
-      { id: 'lm:budget', title: 'Wedding & House Budget', theme: 'Finance & Budgeting', x: 220, y: 210, link: '' },
-      { id: 'lm:home', title: 'Future Home & Floorplan', theme: 'House Planning', x: 460, y: 200, link: '' },
+      { id: 'lm:kovan', title: 'Kovan First Dinner', theme: 'Memories', x: 40, y: 40, link: '' },
+      { id: 'lm:touch', title: 'TOUCH Marriage Prep', theme: 'Wedding & Events', x: 260, y: 40, link: '' },
+      { id: 'lm:budget', title: 'Wedding & House Budget', theme: 'Finance & Budgeting', x: 40, y: 185, link: '' },
+      { id: 'lm:home', title: 'Future Home & Floorplan', theme: 'House Planning', x: 260, y: 185, link: '' },
     ],
     edges: [
       { id: 'e1', from: 'lm:kovan', to: 'lm:touch', label: 'led to' },
@@ -68,6 +76,42 @@
     } catch {
       // Ignore storage quota errors
     }
+  }
+
+  function applyViewportTransform() {
+    viewportEl.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    if (recentraliseBtn) {
+      recentraliseBtn.textContent = `Recentralise (${Math.round(zoom * 100)}%)`;
+    }
+  }
+
+  function setZoom(nextZoom) {
+    zoom = Math.max(0.4, Math.min(2.0, Math.round(nextZoom * 100) / 100));
+    applyViewportTransform();
+  }
+
+  function recentralise() {
+    const list = visibleNodes();
+    if (list.length === 0) {
+      zoom = 1;
+      panX = 0;
+      panY = 0;
+      applyViewportTransform();
+      return;
+    }
+    const minX = Math.min(...list.map((n) => n.x));
+    const maxX = Math.max(...list.map((n) => n.x + 164));
+    const minY = Math.min(...list.map((n) => n.y));
+    const maxY = Math.max(...list.map((n) => n.y + 56));
+    const contentW = Math.max(1, maxX - minX);
+    const contentH = Math.max(1, maxY - minY);
+    const viewW = canvasEl.clientWidth || 320;
+    const viewH = canvasEl.clientHeight || 440;
+    const fitScale = Math.min(1, (viewW - 32) / contentW, (viewH - 32) / contentH);
+    zoom = Math.max(0.4, Math.min(1, Math.round(fitScale * 100) / 100));
+    panX = Math.round((viewW - contentW * zoom) / 2 - minX * zoom);
+    panY = Math.round((viewH - contentH * zoom) / 2 - minY * zoom);
+    applyViewportTransform();
   }
 
   function visibleNodes() {
@@ -101,10 +145,10 @@
       const b = state.nodes.find((n) => n.id === edge.to);
       if (!a || !b) continue;
 
-      const x1 = a.x + 80;
-      const y1 = a.y + 24;
-      const x2 = b.x + 80;
-      const y2 = b.y + 24;
+      const x1 = a.x + 82;
+      const y1 = a.y + 26;
+      const x2 = b.x + 82;
+      const y2 = b.y + 26;
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
 
@@ -130,12 +174,20 @@
           state.edges = state.edges.filter((e) => e.id !== edge.id);
           saveState();
           renderEdges();
+          renderStats();
         }
       });
 
       g.append(line, text);
       edgesSvgEl.appendChild(g);
     }
+  }
+
+  function renderStats() {
+    if (!statsEl) return;
+    const n = state.nodes.length;
+    const e = state.edges.length;
+    statsEl.textContent = `${n} map node${n === 1 ? '' : 's'} · ${e} connection${e === 1 ? '' : 's'}`;
   }
 
   function renderInspector() {
@@ -146,7 +198,7 @@
         ? connectSourceId
           ? 'Connect mode: click a target node to link.'
           : 'Connect mode: click a source node first.'
-        : 'Drag nodes to arrange them spatially. Click a node to inspect or open embedded links.';
+        : 'Drag nodes to arrange them spatially, or drag empty canvas to pan. Click a node to inspect or open embedded links.';
       return;
     }
 
@@ -193,6 +245,7 @@
 
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      e.stopPropagation();
       dragging = true;
       moved = false;
       startX = e.clientX;
@@ -204,11 +257,11 @@
 
     el.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
+      const dx = (e.clientX - startX) / zoom;
+      const dy = (e.clientY - startY) / zoom;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-      node.x = Math.max(8, Math.min(canvasEl.clientWidth - 170, origX + dx));
-      node.y = Math.max(8, Math.min(canvasEl.clientHeight - 56, origY + dy));
+      node.x = origX + dx;
+      node.y = origY + dy;
       el.style.left = `${node.x}px`;
       el.style.top = `${node.y}px`;
       renderEdges();
@@ -249,6 +302,48 @@
     });
   }
 
+  // Background drag-to-pan
+  let panning = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let origPanX = 0;
+  let origPanY = 0;
+
+  canvasEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.lovemap-node')) return;
+    panning = true;
+    panStartX = e.clientX;
+    panStartY = e.clientY;
+    origPanX = panX;
+    origPanY = panY;
+    viewportEl.classList.add('panning');
+    canvasEl.setPointerCapture(e.pointerId);
+  });
+
+  canvasEl.addEventListener('pointermove', (e) => {
+    if (!panning) return;
+    panX = origPanX + (e.clientX - panStartX);
+    panY = origPanY + (e.clientY - panStartY);
+    applyViewportTransform();
+  });
+
+  canvasEl.addEventListener('pointerup', (e) => {
+    if (!panning) return;
+    panning = false;
+    viewportEl.classList.remove('panning');
+    canvasEl.releasePointerCapture(e.pointerId);
+  });
+
+  canvasEl.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoom(zoom + delta);
+    },
+    { passive: false }
+  );
+
   function renderNodes() {
     nodesLayerEl.innerHTML = '';
     for (const node of visibleNodes()) {
@@ -277,7 +372,9 @@
     renderThemeBar();
     renderNodes();
     renderEdges();
+    renderStats();
     renderInspector();
+    applyViewportTransform();
   }
 
   addFormEl.addEventListener('submit', (e) => {
@@ -287,13 +384,14 @@
     const link = linkInputEl.value.trim();
     const theme = activeTheme === 'All' ? 'Memories' : activeTheme;
     const idx = state.nodes.length;
+    const cols = canvasEl.clientWidth < 420 ? 1 : 2;
     const node = {
       id: `lm:${Date.now()}`,
       title,
       theme,
       link,
-      x: 40 + (idx % 3) * 190,
-      y: 40 + Math.floor(idx / 3) * 95,
+      x: 32 + (idx % cols) * 210,
+      y: 32 + Math.floor(idx / cols) * 120,
     };
     state.nodes.push(node);
     selectedNodeId = node.id;
@@ -311,14 +409,21 @@
     renderAll();
   });
 
+  if (zoomInBtn) zoomInBtn.addEventListener('click', () => setZoom(zoom + 0.15));
+  if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => setZoom(zoom - 0.15));
+  if (recentraliseBtn) recentraliseBtn.addEventListener('click', recentralise);
+
   tidyBtn.addEventListener('click', () => {
     const list = visibleNodes();
+    const w = canvasEl.clientWidth || 320;
+    const cols = w < 420 ? 1 : w < 640 ? 2 : 3;
     list.forEach((n, idx) => {
-      n.x = 32 + (idx % 3) * 200;
-      n.y = 32 + Math.floor(idx / 3) * 96;
+      n.x = 28 + (idx % cols) * 210;
+      n.y = 28 + Math.floor(idx / cols) * 125;
     });
     saveState();
     renderAll();
+    recentralise();
   });
 
   syncPostsBtn.addEventListener('click', () => {
@@ -336,8 +441,8 @@
           title: snippet,
           theme: (p.themes && p.themes[0]) || 'Memories',
           link: (p.links && p.links[0] && p.links[0].url) || '',
-          x: 32 + (idx % 3) * 200,
-          y: 32 + Math.floor(idx / 3) * 96,
+          x: 28 + (idx % 2) * 210,
+          y: 28 + Math.floor(idx / 2) * 125,
         });
         added += 1;
       }
@@ -352,7 +457,12 @@
   });
 
   if (tabLovemapBtn) {
-    tabLovemapBtn.addEventListener('click', () => requestAnimationFrame(renderAll));
+    tabLovemapBtn.addEventListener('click', () => {
+      requestAnimationFrame(() => {
+        renderAll();
+        recentralise();
+      });
+    });
   }
 
   renderAll();

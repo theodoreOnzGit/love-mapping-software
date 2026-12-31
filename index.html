@@ -218,6 +218,9 @@
               <p class="muted" id="lovemap-overview-stats">0 nodes · 0 permanent connections</p>
             </div>
             <div class="lovemap-toolbar-actions">
+              <button type="button" class="secondary-btn" id="lm-zoom-out-btn" title="Zoom out">−</button>
+              <button type="button" class="secondary-btn" id="lm-recentralise-btn" title="Recentralise map">Recentralise (100%)</button>
+              <button type="button" class="secondary-btn" id="lm-zoom-in-btn" title="Zoom in">+</button>
               <button type="button" class="secondary-btn" id="lm-connect-toggle">Connect Nodes</button>
               <button type="button" class="secondary-btn" id="lm-sync-posts-btn">Sync Posts</button>
               <button type="button" class="secondary-btn" id="lm-tidy-btn">Tidy Layout</button>
@@ -235,11 +238,13 @@
 
         <section class="card lovemap-canvas-card" aria-label="Thematic Love Map canvas">
           <div id="lm-canvas" class="lovemap-canvas">
-            <svg id="lm-edges-svg" class="lovemap-edges-svg" aria-hidden="true"></svg>
-            <div id="lm-nodes-layer" class="lovemap-nodes-layer"></div>
+            <div id="lm-viewport" class="lovemap-viewport">
+              <svg id="lm-edges-svg" class="lovemap-edges-svg" aria-hidden="true"></svg>
+              <div id="lm-nodes-layer" class="lovemap-nodes-layer"></div>
+            </div>
           </div>
           <div id="lm-inspector" class="lovemap-inspector muted">
-            Drag nodes to arrange them spatially. Click a node to inspect or open embedded links.
+            Drag nodes to arrange them spatially, or drag empty canvas to pan. Click a node to inspect or open embedded links.
           </div>
         </section>
       </div>
