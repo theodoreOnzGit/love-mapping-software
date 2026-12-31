@@ -1,3 +1,4 @@
+# Existing curated predicates
 [[predicates]]
 phrase = "is the venue of"
 kind = "relates_to"
@@ -20,7 +21,7 @@ kind = "relates_to"
 
 [[predicates]]
 phrase = "also known as"
-kind = "relates_to"
+kind = "alias_of"
 
 [[predicates]]
 phrase = "with"
@@ -29,3 +30,227 @@ kind = "relates_to"
 [[predicates]]
 phrase = "watch"
 kind = "relates_to"
+
+# ============================================================================
+# Phase 2B: Stage Connectors (ConceptNet 5 CC-BY-SA 4.0 + OEWN CC-BY 4.0)
+# ============================================================================
+
+[[predicates]]
+phrase = "is a kind of"
+kind = "kind_of"
+
+[[predicates]]
+phrase = "is a type of"
+kind = "kind_of"
+
+[[predicates]]
+phrase = "such as"
+kind = "kind_of"
+
+[[predicates]]
+phrase = "is part of"
+kind = "part_of"
+
+[[predicates]]
+phrase = "belongs to"
+kind = "part_of"
+
+[[predicates]]
+phrase = "located in"
+kind = "part_of"
+
+[[predicates]]
+phrase = "near"
+kind = "part_of"
+
+[[predicates]]
+phrase = "contains"
+kind = "contains"
+
+[[predicates]]
+phrase = "includes"
+kind = "contains"
+
+[[predicates]]
+phrase = "consists of"
+kind = "contains"
+
+[[predicates]]
+phrase = "uses"
+kind = "uses"
+
+[[predicates]]
+phrase = "made with"
+kind = "uses"
+
+[[predicates]]
+phrase = "plays the role of"
+kind = "plays_role"
+
+[[predicates]]
+phrase = "works as"
+kind = "plays_role"
+
+[[predicates]]
+phrase = "is characterized by"
+kind = "has_property"
+
+[[predicates]]
+phrase = "feels"
+kind = "has_property"
+
+[[predicates]]
+phrase = "tastes"
+kind = "has_property"
+
+[[predicates]]
+phrase = "nicknamed"
+kind = "alias_of"
+
+[[predicates]]
+phrase = "called"
+kind = "alias_of"
+
+[[predicates]]
+phrase = "went to"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "visited"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "ate"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "had"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "cooked"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "watched"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "played"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "celebrated"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "prayed for"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "met at"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "introduced"
+kind = "relates_to"
+
+[[predicates]]
+phrase = "gifted"
+kind = "relates_to"
+
+# ============================================================================
+# Phase 2B: Tension Connectors (Causes, Risks, Contradictions)
+# ============================================================================
+
+[[predicates]]
+phrase = "because of"
+kind = "caused_by"
+
+[[predicates]]
+phrase = "caused by"
+kind = "caused_by"
+
+[[predicates]]
+phrase = "due to"
+kind = "caused_by"
+
+[[predicates]]
+phrase = "leads to"
+kind = "caused_by"
+
+[[predicates]]
+phrase = "results in"
+kind = "caused_by"
+
+[[predicates]]
+phrase = "risks"
+kind = "has_risk"
+
+[[predicates]]
+phrase = "threatens"
+kind = "has_risk"
+
+[[predicates]]
+phrase = "contradicts"
+kind = "contradicts"
+
+[[predicates]]
+phrase = "conflicts with"
+kind = "contradicts"
+
+[[predicates]]
+phrase = "despite"
+kind = "contradicts"
+
+[[predicates]]
+phrase = "however"
+kind = "contradicts"
+
+# ============================================================================
+# Phase 2B: Release Connectors (Support, Mitigation, Resolution)
+# ============================================================================
+
+[[predicates]]
+phrase = "supported by"
+kind = "supported_by"
+
+[[predicates]]
+phrase = "backed by"
+kind = "supported_by"
+
+[[predicates]]
+phrase = "encouraged by"
+kind = "supported_by"
+
+[[predicates]]
+phrase = "countered by"
+kind = "countered_by"
+
+[[predicates]]
+phrase = "offset by"
+kind = "countered_by"
+
+[[predicates]]
+phrase = "prevented by"
+kind = "prevented_by"
+
+[[predicates]]
+phrase = "mitigated by"
+kind = "prevented_by"
+
+[[predicates]]
+phrase = "solved by"
+kind = "solved_by"
+
+[[predicates]]
+phrase = "resolved by"
+kind = "solved_by"
+
+[[predicates]]
+phrase = "forgiven by"
+kind = "solved_by"
+
+[[predicates]]
+phrase = "overcame"
+kind = "solved_by"

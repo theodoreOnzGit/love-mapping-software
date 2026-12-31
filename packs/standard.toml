@@ -1,5 +1,713 @@
 id = "standard"
-nodes = []
+
+# ============================================================================
+# Phase 1A: Place Categories (OpenStreetMap id-tagging-schema, ISC)
+# ============================================================================
+
+[[nodes]]
+id = "std:place:cafe"
+title = "Cafe"
+aliases = ["coffee shop", "café", "bistro"]
+summary = "Place serving coffee, tea, and light meals."
+category = "place"
+
+[[nodes]]
+id = "std:place:hawker_centre"
+title = "Hawker Centre"
+aliases = ["hawker", "food centre", "kopitiam", "food court"]
+summary = "Open-air or indoor complex housing local food stalls."
+category = "place"
+
+[[nodes]]
+id = "std:place:restaurant"
+title = "Restaurant"
+aliases = ["eatery", "diner", "dining place"]
+summary = "Sit-down establishment serving prepared meals."
+category = "place"
+
+[[nodes]]
+id = "std:place:bakery"
+title = "Bakery"
+aliases = ["patisserie", "bread shop", "cake shop"]
+summary = "Shop baking and selling bread, pastries, and cakes."
+category = "place"
+
+[[nodes]]
+id = "std:place:park"
+title = "Park"
+aliases = ["garden", "gardens", "nature park", "reservoir"]
+summary = "Public green space for walking, picnics, and recreation."
+category = "place"
+
+[[nodes]]
+id = "std:place:beach"
+title = "Beach"
+aliases = ["seaside", "coast", "waterfront"]
+summary = "Coastal shoreline for walks, sunsets, and leisure."
+category = "place"
+
+[[nodes]]
+id = "std:place:mall"
+title = "Shopping Mall"
+aliases = ["mall", "shopping centre", "plaza"]
+summary = "Indoor complex of retail shops, dining, and entertainment."
+category = "place"
+
+[[nodes]]
+id = "std:place:mrt_station"
+title = "MRT Station"
+aliases = ["MRT", "train station", "subway"]
+summary = "Mass Rapid Transit rail station."
+category = "place"
+
+[[nodes]]
+id = "std:place:church"
+title = "Church"
+aliases = ["chapel", "sanctuary", "cell group"]
+summary = "Place of Christian worship and fellowship."
+category = "place"
+
+[[nodes]]
+id = "std:place:cinema"
+title = "Cinema"
+aliases = ["movie theatre", "movie theater", "theatre"]
+summary = "Venue for watching films on the big screen."
+category = "place"
+
+[[nodes]]
+id = "std:place:library"
+title = "Library"
+aliases = ["public library", "reading room"]
+summary = "Quiet space for books, reading, and studying."
+category = "place"
+
+[[nodes]]
+id = "std:place:museum"
+title = "Museum"
+aliases = ["gallery", "art gallery", "exhibition"]
+summary = "Cultural venue displaying art, history, or science."
+category = "place"
+
+[[nodes]]
+id = "std:place:viewpoint"
+title = "Viewpoint"
+aliases = ["lookout", "scenic spot", "boardwalk"]
+summary = "Scenic spot with a notable view."
+category = "place"
+
+[[nodes]]
+id = "std:place:supermarket"
+title = "Supermarket"
+aliases = ["grocery", "groceries", "wet market", "market"]
+summary = "Store for groceries and household essentials."
+category = "place"
+
+[[nodes]]
+id = "std:place:home"
+title = "Home"
+aliases = ["house", "flat", "apartment"]
+summary = "Place of residence."
+category = "place"
+
+[[nodes]]
+id = "std:place:office"
+title = "Office"
+aliases = ["workplace", "lab", "campus"]
+summary = "Place of work or study."
+category = "place"
+
+[[nodes]]
+id = "std:place:airport"
+title = "Airport"
+aliases = ["terminal", "Changi Airport"]
+summary = "Aviation hub for travel and departures."
+category = "place"
+
+[[nodes]]
+id = "std:place:hotel"
+title = "Hotel"
+aliases = ["staycation", "resort"]
+summary = "Lodging for trips or staycations."
+category = "place"
+
+[[nodes]]
+id = "std:place:gym"
+title = "Gym"
+aliases = ["fitness centre", "climbing gym", "sports hall"]
+summary = "Indoor facility for workouts and sports."
+category = "place"
+
+# ============================================================================
+# Phase 1B: Singapore Neighbourhoods & Landmarks (Wikidata, CC0)
+# ============================================================================
+
+[[nodes]]
+id = "std:place:sg_kovan"
+title = "Kovan"
+aliases = ["Kovan MRT", "Heartland Mall"]
+summary = "Neighbourhood in Hougang along the North East Line."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_outram_park"
+title = "Outram Park"
+aliases = ["Outram", "Outram Park MRT"]
+summary = "Central interchange area near Chinatown and SGH."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_tampines"
+title = "Tampines"
+aliases = ["Tampines MRT", "Our Tampines Hub"]
+summary = "Regional centre in eastern Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_boon_lay"
+title = "Boon Lay"
+aliases = ["Boon Lay MRT", "Jurong Point"]
+summary = "Western Singapore hub near Jurong West and NTU."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_orchard"
+title = "Orchard"
+aliases = ["Orchard Road", "Somerset", "Dhoby Ghaut"]
+summary = "Central shopping and dining boulevard in Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_bugis"
+title = "Bugis"
+aliases = ["Bugis Junction", "Haji Lane", "Kampong Glam"]
+summary = "Vibrant central district for cafes, heritage, and shopping."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_marina_bay"
+title = "Marina Bay"
+aliases = ["MBS", "Marina Bay Sands", "Esplanade"]
+summary = "Waterfront bay area in downtown Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_sentosa"
+title = "Sentosa"
+aliases = ["Sentosa Island", "VivoCity", "HarbourFront"]
+summary = "Island resort off Singapore's southern coast."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_jewel"
+title = "Jewel Changi"
+aliases = ["Jewel", "Rain Vortex"]
+summary = "Nature-themed retail and dining complex at Changi Airport."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_punggol"
+title = "Punggol"
+aliases = ["Punggol Waterway", "Coney Island"]
+summary = "Waterfront residential town in northeastern Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_sengkang"
+title = "Sengkang"
+aliases = ["Sengkang MRT", "Compass One"]
+summary = "Residential town in northeastern Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_serangoon"
+title = "Serangoon"
+aliases = ["NEX", "Serangoon Gardens", "Chomp Chomp"]
+summary = "Northeastern hub known for NEX and supper spots."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_bishan"
+title = "Bishan"
+aliases = ["Bishan Park", "Junction 8"]
+summary = "Central residential town with Bishan-Ang Mo Kio Park."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_toa_payoh"
+title = "Toa Payoh"
+aliases = ["Toa Payoh Central", "Toa Payoh MRT"]
+summary = "Mature central heartland estate."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_ang_mo_kio"
+title = "Ang Mo Kio"
+aliases = ["AMK", "AMK Hub"]
+summary = "Mature heartland town in central-north Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_jurong_east"
+title = "Jurong East"
+aliases = ["JEM", "Westgate", "IMM", "Jurong Lake Gardens"]
+summary = "Western regional centre and lakeside park area."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_clementi"
+title = "Clementi"
+aliases = ["Clementi Mall", "Clementi MRT"]
+summary = "Western heartland town near NUS."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_bedok"
+title = "Bedok"
+aliases = ["Bedok Mall", "Bedok 85", "Bedok Reservoir"]
+summary = "Eastern heartland town known for hawker supper."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_pasir_ris"
+title = "Pasir Ris"
+aliases = ["Pasir Ris Park", "White Sands", "Downtown East"]
+summary = "Coastal town in eastern Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_woodlands"
+title = "Woodlands"
+aliases = ["Causeway Point", "Woodlands Waterfront"]
+summary = "Northern town bordering Johor Bahru."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_yishun"
+title = "Yishun"
+aliases = ["Northpoint", "Yishun Park"]
+summary = "Northern residential town."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_chinatown"
+title = "Chinatown"
+aliases = ["Maxwell", "Maxwell Food Centre", "Telok Ayer"]
+summary = "Historic district with heritage food and shophouses."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_little_india"
+title = "Little India"
+aliases = ["Tekka", "Mustafa", "Farrer Park"]
+summary = "Historic cultural district in central Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_holland_village"
+title = "Holland Village"
+aliases = ["Holland V", "One Holland Village"]
+summary = "Cosy dining and cafe enclave in central-west Singapore."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_tiong_bahru"
+title = "Tiong Bahru"
+aliases = ["Tiong Bahru Market", "Tiong Bahru Bakery"]
+summary = "Heritage estate known for bakeries, cafes, and hawker food."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_katong"
+title = "Katong"
+aliases = ["Joo Chiat", "i12 Katong"]
+summary = "Peranakan heritage neighbourhood in the east."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_east_coast_park"
+title = "East Coast Park"
+aliases = ["ECP", "East Coast Lagoon"]
+summary = "Coastal park for cycling, beach walks, and seafood."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_botanic_gardens"
+title = "Singapore Botanic Gardens"
+aliases = ["Botanic Gardens", "SBG"]
+summary = "UNESCO World Heritage tropical garden."
+category = "place"
+
+[[nodes]]
+id = "std:place:sg_gardens_by_the_bay"
+title = "Gardens by the Bay"
+aliases = ["GBTB", "Flower Dome", "Cloud Forest", "Supertree Grove"]
+summary = "Iconic waterfront nature park and conservatories."
+category = "place"
+
+# ============================================================================
+# Phase 1C: Local & Everyday Food / Drinks (Wikidata, CC0)
+# ============================================================================
+
+[[nodes]]
+id = "std:food:kopi"
+title = "Kopi"
+aliases = ["kopi o", "kopi c", "kopi peng", "coffee", "latte"]
+summary = "Traditional Nanyang coffee or cafe coffee."
+category = "food"
+
+[[nodes]]
+id = "std:food:teh"
+title = "Teh"
+aliases = ["teh o", "teh c", "teh peng", "teh tarik", "milk tea"]
+summary = "Traditional Nanyang tea."
+category = "food"
+
+[[nodes]]
+id = "std:food:chicken_rice"
+title = "Chicken Rice"
+aliases = ["Hainanese chicken rice", "roasted chicken rice"]
+summary = "Poached or roasted chicken with fragrant rice and chilli."
+category = "food"
+
+[[nodes]]
+id = "std:food:laksa"
+title = "Laksa"
+aliases = ["Katong laksa", "curry laksa"]
+summary = "Spicy coconut-broth noodle soup."
+category = "food"
+
+[[nodes]]
+id = "std:food:prata"
+title = "Roti Prata"
+aliases = ["prata", "egg prata", "cheese prata", "murtabak"]
+summary = "Crispy griddled flatbread served with curry."
+category = "food"
+
+[[nodes]]
+id = "std:food:bak_chor_mee"
+title = "Bak Chor Mee"
+aliases = ["BCM", "minced meat noodles"]
+summary = "Vinegar-tossed noodles with minced pork and mushrooms."
+category = "food"
+
+[[nodes]]
+id = "std:food:char_kway_teow"
+title = "Char Kway Teow"
+aliases = ["CKT", "fried kway teow"]
+summary = "Wok-fried flat rice noodles with dark soy sauce."
+category = "food"
+
+[[nodes]]
+id = "std:food:hokkien_mee"
+title = "Hokkien Mee"
+aliases = ["fried Hokkien mee", "prawn noodles"]
+summary = "Braised yellow and rice noodles in prawn stock."
+category = "food"
+
+[[nodes]]
+id = "std:food:nasi_lemak"
+title = "Nasi Lemak"
+aliases = ["coconut rice"]
+summary = "Fragrant coconut rice with sambal, ikan bilis, and sides."
+category = "food"
+
+[[nodes]]
+id = "std:food:satay"
+title = "Satay"
+aliases = ["grilled skewers"]
+summary = "Charcoal-grilled meat skewers with peanut sauce."
+category = "food"
+
+[[nodes]]
+id = "std:food:kaya_toast"
+title = "Kaya Toast"
+aliases = ["soft boiled eggs", "Ya Kun", "Toast Box"]
+summary = "Toasted bread with coconut jam and butter."
+category = "food"
+
+[[nodes]]
+id = "std:food:dim_sum"
+title = "Dim Sum"
+aliases = ["yum cha", "har gow", "siu mai", "xiao long bao"]
+summary = "Bite-sized Cantonese steamed and fried dishes."
+category = "food"
+
+[[nodes]]
+id = "std:food:porridge"
+title = "Porridge"
+aliases = ["congee", "Teochew porridge", "frog porridge"]
+summary = "Comforting rice porridge with savoury side dishes."
+category = "food"
+
+[[nodes]]
+id = "std:food:hotpot"
+title = "Hotpot"
+aliases = ["steamboat", "shabu shabu", "Haidilao"]
+summary = "Communal simmering soup pot with meats and vegetables."
+category = "food"
+
+[[nodes]]
+id = "std:food:mala"
+title = "Mala"
+aliases = ["mala xiang guo", "mala tang"]
+summary = "Spicy numbing Sichuan stir-fry or soup."
+category = "food"
+
+[[nodes]]
+id = "std:food:ramen"
+title = "Ramen"
+aliases = ["tonkotsu ramen", "mazesoba"]
+summary = "Japanese wheat noodles in rich savoury broth."
+category = "food"
+
+[[nodes]]
+id = "std:food:sushi"
+title = "Sushi"
+aliases = ["sashimi", "omakase", "donburi", "Japanese food"]
+summary = "Japanese vinegared rice and seafood dishes."
+category = "food"
+
+[[nodes]]
+id = "std:food:bbq"
+title = "BBQ"
+aliases = ["KBBQ", "Korean BBQ", "yakiniku", "mookata"]
+summary = "Tabletop or outdoor grilled meats."
+category = "food"
+
+[[nodes]]
+id = "std:food:pasta"
+title = "Pasta"
+aliases = ["spaghetti", "carbonara", "aglio olio", "Italian food"]
+summary = "Italian noodle dishes with sauces."
+category = "food"
+
+[[nodes]]
+id = "std:food:pizza"
+title = "Pizza"
+aliases = ["wood-fired pizza"]
+summary = "Baked flatbread topped with sauce, cheese, and toppings."
+category = "food"
+
+[[nodes]]
+id = "std:food:burger"
+title = "Burger"
+aliases = ["cheeseburger", "fries"]
+summary = "Grilled patty sandwich."
+category = "food"
+
+[[nodes]]
+id = "std:food:steak"
+title = "Steak"
+aliases = ["western food", "grill"]
+summary = "Pan-seared or grilled cut of beef."
+category = "food"
+
+[[nodes]]
+id = "std:food:ice_cream"
+title = "Ice Cream"
+aliases = ["gelato", "soft serve", "dessert"]
+summary = "Chilled sweet treat."
+category = "food"
+
+[[nodes]]
+id = "std:food:waffles"
+title = "Waffles"
+aliases = ["waffle", "ice cream waffles"]
+summary = "Crisp griddled batter dessert."
+category = "food"
+
+[[nodes]]
+id = "std:food:cake"
+title = "Cake"
+aliases = ["cheesecake", "tiramisu", "pastry", "croissant"]
+summary = "Baked sweet cake or pastry."
+category = "food"
+
+[[nodes]]
+id = "std:food:bubble_tea"
+title = "Bubble Tea"
+aliases = ["BBT", "boba", "koi", "LiHO"]
+summary = "Sweetened tea drink with pearls or toppings."
+category = "food"
+
+[[nodes]]
+id = "std:food:matcha"
+title = "Matcha"
+aliases = ["matcha latte", "hojicha"]
+summary = "Japanese powdered green tea drink or dessert."
+category = "food"
+
+[[nodes]]
+id = "std:food:brinjal"
+title = "Brinjal"
+aliases = ["eggplant", "aubergine"]
+summary = "Purple vegetable popular in stir-fries and curries."
+category = "food"
+
+# ============================================================================
+# Phase 2A: Activities & Actions (Schema.org Action hierarchy, CC-BY-SA 3.0)
+# ============================================================================
+
+[[nodes]]
+id = "std:activity:dining"
+title = "Dining"
+aliases = ["breakfast", "brunch", "lunch", "dinner", "supper", "eating out"]
+summary = "Sharing a meal together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:cooking"
+title = "Cooking"
+aliases = ["baking", "home-cooked meal", "meal prep"]
+summary = "Preparing food or baking together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:travelling"
+title = "Travelling"
+aliases = ["travel", "trip", "holiday", "vacation", "getaway"]
+summary = "Going on a trip or holiday together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:walking"
+title = "Walking"
+aliases = ["stroll", "evening walk", "night walk"]
+summary = "Taking a leisurely walk together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:hiking"
+title = "Hiking"
+aliases = ["nature walk", "trail", "treetop walk"]
+summary = "Walking along outdoor nature trails."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:cycling"
+title = "Cycling"
+aliases = ["biking", "bike ride"]
+summary = "Riding bicycles together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:exercising"
+title = "Exercising"
+aliases = ["workout", "running", "jogging", "swimming", "badminton", "bouldering"]
+summary = "Physical exercise or playing sports."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:watching_movie"
+title = "Watching Movies"
+aliases = ["movie night", "film", "anime", "K-drama", "drama"]
+summary = "Watching films or shows together."
+category = "movie"
+
+[[nodes]]
+id = "std:activity:gaming"
+title = "Gaming"
+aliases = ["video games", "board games", "co-op", "arcade"]
+summary = "Playing video games or board games."
+category = "game"
+
+[[nodes]]
+id = "std:activity:reading"
+title = "Reading"
+aliases = ["books", "bookshop", "bookstore"]
+summary = "Reading books or browsing bookshops."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:studying"
+title = "Studying"
+aliases = ["revision", "research", "learning"]
+summary = "Learning or studying together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:coding"
+title = "Coding"
+aliases = ["programming", "side project", "hacking"]
+summary = "Writing software or building projects."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:praying"
+title = "Praying"
+aliases = ["prayer", "devotion", "Bible study", "quiet time"]
+summary = "Praying or reading Scripture together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:worship"
+title = "Worship"
+aliases = ["Sunday service", "church service", "fellowship"]
+summary = "Attending church service or worship together."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:celebrating"
+title = "Celebrating"
+aliases = ["birthday", "anniversary", "graduation", "wedding", "proposal", "Christmas", "CNY"]
+summary = "Marking a special milestone or holiday."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:shopping"
+title = "Shopping"
+aliases = ["window shopping", "errands", "grocery run"]
+summary = "Browsing shops or picking up essentials."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:photography"
+title = "Photography"
+aliases = ["taking photos", "photoshoot", "camera"]
+summary = "Capturing photos and visual memories."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:music"
+title = "Music"
+aliases = ["concert", "karaoke", "singing", "playing guitar", "piano"]
+summary = "Listening to, singing, or playing music."
+category = "hobby"
+
+[[nodes]]
+id = "std:activity:date_night"
+title = "Date Night"
+aliases = ["date", "outing", "hangout", "catch-up"]
+summary = "Dedicated quality time out together."
+category = "hobby"
+
+# ============================================================================
+# Starter Taxonomy Edges (KindOf)
+# ============================================================================
+
+[[edges]]
+from = "std:place:sg_east_coast_park"
+to = "std:place:park"
+kind = "kind_of"
+
+[[edges]]
+from = "std:place:sg_botanic_gardens"
+to = "std:place:park"
+kind = "kind_of"
+
+[[edges]]
+from = "std:place:sg_gardens_by_the_bay"
+to = "std:place:park"
+kind = "kind_of"
+
+[[edges]]
+from = "std:place:sg_jewel"
+to = "std:place:mall"
+kind = "kind_of"
+
+# ============================================================================
+# Existing Curated Edges
+# ============================================================================
 
 [[edges]]
 from = "love:kovan"
