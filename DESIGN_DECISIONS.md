@@ -177,8 +177,8 @@
      - Instagram/Facebook-style chronological feed for writing and browsing memories.
      - **No node dragging** during writing or timeline browsing.
      - Every post is anchored by zero-friction, plural-capable **Time(s)**, **Place(s)**, and **Event(s)** (auto-suggested via pills, `#hashtags`, or photo EXIF), indexing only what is memorable rather than every word in the prose.
-     - **Native link embedding:** Posts natively support embedding external links (e.g., YouTube videos, Google Maps pins, songs/playlists, articles, or web references) alongside prose and photos.
+     - **Native link embedding:** Posts natively support embedding external links (e.g., YouTube videos, Google Maps pins, songs/playlists, vendor sites, floorplans, spreadsheets, articles, or web references) alongside prose and photos.
   2. **Love Map View (Thematic):**
      - Spatial, thematic canvas for deep thought and curation — **node dragging belongs exclusively here**.
-     - Users arrange captured memories, places, times, and events into themes/chapters, spot patterns, and draw higher-order connections across the couple/family story.
+     - Users arrange captured memories, places, times, events, and embedded resources into themes/chapters — covering both **retrospective memories** and **shared life planning** (wedding & event planning, house planning, pets, children, finance & budgeting) — to spot patterns and connect the bigger story.
 - **Rationale:** Separating chronological capture (Timeline) from spatial synthesis (Thematic Love Map) keeps day-to-day memory logging effortless while preserving a dedicated canvas for deep reflection.
