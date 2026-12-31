@@ -4,14 +4,67 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_LINK_SUGGESTIONS: usize = 3;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
+    #[default]
     Private,
     Public,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkKind {
+    Youtube,
+    Map,
+    Spreadsheet,
+    Article,
+    #[default]
+    Web,
+}
+
+impl LinkKind {
+    /// Deterministically classify an external URL by host/path (zero network calls).
+    pub fn from_url(url: &str) -> Self {
+        let lower = url.trim().to_ascii_lowercase();
+        if lower.contains("youtube.com") || lower.contains("youtu.be") {
+            Self::Youtube
+        } else if lower.contains("maps.google.")
+            || lower.contains("google.com/maps")
+            || lower.contains("goo.gl/maps")
+            || lower.contains("maps.app.goo.gl")
+        {
+            Self::Map
+        } else if lower.contains("docs.google.com/spreadsheets")
+            || lower.ends_with(".csv")
+            || lower.ends_with(".xlsx")
+        {
+            Self::Spreadsheet
+        } else if lower.contains("wikipedia.org") || lower.contains("medium.com") {
+            Self::Article
+        } else {
+            Self::Web
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EmbeddedLink {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub kind: LinkKind,
+}
+
+impl EmbeddedLink {
+    pub fn new(url: String, label: Option<String>) -> Self {
+        let kind = LinkKind::from_url(&url);
+        Self { url, label, kind }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MemoryPost {
     pub id: String,
     pub text: String,
@@ -21,12 +74,89 @@ pub struct MemoryPost {
     pub date_label: Option<String>,
     #[serde(default)]
     pub place_label: Option<String>,
+    /// Plural time anchors (ADR-19), e.g. `["Nov 2024", "2026-12-30"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub times: Vec<String>,
+    /// Plural place anchors (ADR-19), e.g. `["Kovan", "East Coast Park"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<String>,
+    /// Plural event/activity anchors (ADR-19), e.g. `["First Dinner", "Venue Visit"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<String>,
+    /// Embedded external links (YouTube, Google Maps, spreadsheets, vendor sites, articles).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<EmbeddedLink>,
+    /// Thematic Love Map boards this post belongs to (e.g. `"Wedding & Events"`, `"House Planning"`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<String>,
     pub visibility: Visibility,
     #[serde(default)]
     pub linked_nodes: Vec<String>,
     /// Confirmed connections / compounding steps saved directly on the memory.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edges: Vec<kg_core::model::Edge>,
+}
+
+/// Typed Post enum encapsulating `MemoryPost` by primary form (`Post = enum + impl`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "post_kind", rename_all = "snake_case")]
+pub enum Post {
+    Text(MemoryPost),
+    Photo(MemoryPost),
+    Album(MemoryPost),
+    Link(MemoryPost),
+    Milestone(MemoryPost),
+}
+
+impl Post {
+    /// Classify a `MemoryPost` into its natural `Post` variant deterministically.
+    pub fn from_memory(post: MemoryPost) -> Self {
+        if post.media.len() > 1 {
+            Self::Album(post)
+        } else if post.media.len() == 1 {
+            Self::Photo(post)
+        } else if !post.links.is_empty() {
+            Self::Link(post)
+        } else if !post.events.is_empty() {
+            Self::Milestone(post)
+        } else {
+            Self::Text(post)
+        }
+    }
+
+    pub fn memory(&self) -> &MemoryPost {
+        match self {
+            Self::Text(p) | Self::Photo(p) | Self::Album(p) | Self::Link(p) | Self::Milestone(p) => p,
+        }
+    }
+
+    pub fn visibility(&self) -> Visibility {
+        self.memory().visibility
+    }
+
+    pub fn all_times(&self) -> Vec<&str> {
+        let m = self.memory();
+        let mut out: Vec<&str> = m.times.iter().map(String::as_str).collect();
+        if let Some(d) = m.date_label.as_deref()
+            && !d.trim().is_empty()
+            && !out.iter().any(|t| t.eq_ignore_ascii_case(d))
+        {
+            out.insert(0, d);
+        }
+        out
+    }
+
+    pub fn all_places(&self) -> Vec<&str> {
+        let m = self.memory();
+        let mut out: Vec<&str> = m.places.iter().map(String::as_str).collect();
+        if let Some(p) = m.place_label.as_deref()
+            && !p.trim().is_empty()
+            && !out.iter().any(|x| x.eq_ignore_ascii_case(p))
+        {
+            out.insert(0, p);
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,5 +292,41 @@ mod tests {
         let hits = suggest_links(&pack, &symbols, "", "course");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].node_id, "love:touch");
+    }
+
+    #[test]
+    fn classifies_embedded_links_and_post_variants_deterministically() {
+        assert_eq!(
+            LinkKind::from_url("https://youtu.be/dQw4w9WgXcQ"),
+            LinkKind::Youtube
+        );
+        assert_eq!(
+            LinkKind::from_url("https://maps.google.com/?q=Kovan"),
+            LinkKind::Map
+        );
+        assert_eq!(
+            LinkKind::from_url("https://docs.google.com/spreadsheets/d/123"),
+            LinkKind::Spreadsheet
+        );
+
+        let link_post = Post::from_memory(MemoryPost {
+            id: "post-budget".to_string(),
+            text: "Wedding banquet shortlist".to_string(),
+            date_label: Some("2026-12-30".to_string()),
+            times: vec!["Q1 2027".to_string()],
+            places: vec!["Kovan".to_string(), "Marina Bay".to_string()],
+            events: vec!["Wedding Planning".to_string()],
+            links: vec![EmbeddedLink::new(
+                "https://docs.google.com/spreadsheets/d/123".to_string(),
+                Some("Banquet Budget".to_string()),
+            )],
+            themes: vec!["Wedding & Events".to_string(), "Finance & Budgeting".to_string()],
+            ..Default::default()
+        });
+
+        assert!(matches!(link_post, Post::Link(_)));
+        assert_eq!(link_post.visibility(), Visibility::Private);
+        assert_eq!(link_post.all_times(), vec!["2026-12-30", "Q1 2027"]);
+        assert_eq!(link_post.all_places(), vec!["Kovan", "Marina Bay"]);
     }
 }

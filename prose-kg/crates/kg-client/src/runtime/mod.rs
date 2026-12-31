@@ -1748,6 +1748,7 @@ mod tests {
                 visibility: Visibility::Private,
                 linked_nodes: vec!["love:kovan".to_string()],
                 edges: Vec::new(),
+                ..Default::default()
             })
             .expect("post should be created");
         assert_eq!(created.id, "post-1");
@@ -1873,6 +1874,7 @@ summary = "Course"
                 visibility: Visibility::Private,
                 linked_nodes: Vec::new(),
                 edges: Vec::new(),
+                ..Default::default()
             })
             .expect("existing post should be created");
 
@@ -1987,6 +1989,7 @@ summary = "Course"
                 visibility: Visibility::Private,
                 linked_nodes: vec!["alice".to_string(), "home".to_string()],
                 edges: Vec::new(),
+                ..Default::default()
             });
 
             // 2. Confirm 1st-level belongs_to edge + materialize compound node + 2nd-level nested edge

@@ -169,3 +169,16 @@
     - **Clear gesture separation:** Dragging the **node body** moves and pins the node; dragging from a **connector handle** onto another node creates an edge (opening the connector + modality picker at the midpoint); dropping a **node onto another node** offers *Same as (alias)* or *Part of / Inside*.
     - **Canvas controls:** Background drag to pan, scroll/pinch to zoom, and a one-click **"Tidy layout"** action to re-spread unpinned nodes.
 - **Rationale:** Combines deterministic domain structure (buckets, clauses, and pronoun carry-over) with low-friction spatial interaction, making paragraph-to-mind-map authoring feel immediate and accurate without requiring runtime LLMs.
+
+## ADR-19: Two Primary Views — Post-Based Timeline vs. Thematic Love Map (with Time/Place/Event Anchors)
+- **Timestamp:** 2026-12-31 12:30 SGT (UTC+08:00)
+- **Decision:** Organize the Love Map frontend around two complementary primary views over the same `kg-core` graph, keeping everyday capture frictionless and reserving spatial node manipulation for thematic reflection:
+  1. **Post-Based View (Timeline):**
+     - Instagram/Facebook-style chronological feed for writing and browsing memories.
+     - **No node dragging** during writing or timeline browsing.
+     - Every post is anchored by zero-friction, plural-capable **Time(s)**, **Place(s)**, and **Event(s)** (auto-suggested via pills, `#hashtags`, or photo EXIF), indexing only what is memorable rather than every word in the prose.
+     - **Native link embedding:** Posts natively support embedding external links (e.g., YouTube videos, Google Maps pins, songs/playlists, vendor sites, floorplans, spreadsheets, articles, or web references) alongside prose and photos.
+  2. **Love Map View (Thematic):**
+     - Spatial, thematic canvas for deep thought and curation — **node dragging belongs exclusively here**.
+     - Users arrange captured memories, places, times, events, and embedded resources into themes/chapters — covering both **retrospective memories** and **shared life planning** (wedding & event planning, house planning, pets, children, finance & budgeting) — to spot patterns and connect the bigger story.
+- **Rationale:** Separating chronological capture (Timeline) from spatial synthesis (Thematic Love Map) keeps day-to-day memory logging effortless while preserving a dedicated canvas for deep reflection.
