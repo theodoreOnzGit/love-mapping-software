@@ -209,12 +209,38 @@
         <section class="feed" id="feed" aria-label="Memory feed"></section>
       </div>
 
-      <!-- View 2: Full Love Map (Pending Design) -->
+      <!-- View 2: Thematic Love Map Draft View (ADR-19) -->
       <div id="view-lovemap" class="view" hidden>
-        <section class="card empty-state">
-          <h2>Love Map</h2>
-          <p class="muted" id="lovemap-overview-stats">0 nodes · 0 permanent connections</p>
-          <p class="muted">Full interactive Love Map view — design pending.</p>
+        <section class="card lovemap-header-card">
+          <div class="lovemap-header-top">
+            <div>
+              <h2>Love Map <span class="muted">(Thematic Draft)</span></h2>
+              <p class="muted" id="lovemap-overview-stats">0 nodes · 0 permanent connections</p>
+            </div>
+            <div class="lovemap-toolbar-actions">
+              <button type="button" class="secondary-btn" id="lm-connect-toggle">Connect Nodes</button>
+              <button type="button" class="secondary-btn" id="lm-sync-posts-btn">Sync Posts</button>
+              <button type="button" class="secondary-btn" id="lm-tidy-btn">Tidy Layout</button>
+            </div>
+          </div>
+
+          <div class="lovemap-themes" id="lm-theme-bar" role="tablist" aria-label="Love Map themes"></div>
+
+          <form class="lovemap-add-form" id="lm-add-node-form">
+            <input type="text" id="lm-node-title" placeholder="Add memory, place, event, or planning node..." required />
+            <input type="url" id="lm-node-link" placeholder="Optional link (YouTube, Maps, Sheet, vendor URL)..." />
+            <button type="submit" class="primary-btn small-btn">+ Add to Map</button>
+          </form>
+        </section>
+
+        <section class="card lovemap-canvas-card" aria-label="Thematic Love Map canvas">
+          <div id="lm-canvas" class="lovemap-canvas">
+            <svg id="lm-edges-svg" class="lovemap-edges-svg" aria-hidden="true"></svg>
+            <div id="lm-nodes-layer" class="lovemap-nodes-layer"></div>
+          </div>
+          <div id="lm-inspector" class="lovemap-inspector muted">
+            Drag nodes to arrange them spatially. Click a node to inspect or open embedded links.
+          </div>
         </section>
       </div>
 
@@ -565,5 +591,6 @@
 
     <script src="picture-store.js"></script>
     <script src="app.js"></script>
+    <script src="lovemap-view.js"></script>
   </body>
 </html>

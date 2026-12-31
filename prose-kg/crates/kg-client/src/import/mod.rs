@@ -417,6 +417,7 @@ fn build_takeout_memory(
             visibility: Visibility::Private,
             linked_nodes: Vec::new(),
             edges: Vec::new(),
+            ..Default::default()
         },
         picture_path,
         taken_at,
@@ -716,6 +717,7 @@ fn build_meta_memory(
             visibility: Visibility::Private,
             linked_nodes: Vec::new(),
             edges: Vec::new(),
+            ..Default::default()
         },
         picture_path,
         taken_at: candidate.taken_at,
