@@ -367,6 +367,27 @@ fn zip_dir_recursive(
     Ok(count)
 }
 
+fn reveal_in_file_manager(path: &Path) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer")
+            .arg(format!("/select,{}", path.display()))
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let dir = path.parent().unwrap_or(path);
+        let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    }
+}
+
 #[tauri::command]
 fn export_private_zip_for_drive(
     last_dir: Option<String>,
@@ -416,9 +437,10 @@ fn export_private_zip_for_drive(
         .map(|u| u.trim().to_string())
         .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
         .unwrap_or_else(|| "https://drive.google.com/drive/my-drive".to_string());
+    reveal_in_file_manager(&zip_path);
     let _ = open_external_url(target_url);
     Ok(Some(format!(
-        "Saved {count} private file(s) to {} and opened your Google Drive folder",
+        "Saved {count} private file(s) to {} — opened folder & Google Drive",
         zip_path.display()
     )))
 }
