@@ -365,7 +365,15 @@
       renderAll();
     });
 
-    form.append(titleInput, themeSelect, linkInput, saveBtn, connectBtn, dupBtn, delBtn);
+    const googleLink = document.createElement('a');
+    googleLink.href = `https://www.google.com/search?q=${encodeURIComponent(node.title)}`;
+    googleLink.target = '_blank';
+    googleLink.rel = 'noopener noreferrer';
+    googleLink.className = 'link-btn';
+    googleLink.title = `Search "${node.title}" on Google`;
+    googleLink.textContent = 'Google ↗';
+
+    form.append(titleInput, themeSelect, linkInput, saveBtn, connectBtn, dupBtn, delBtn, googleLink);
 
     if (node.link) {
       const a = document.createElement('a');
@@ -373,7 +381,9 @@
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.className = 'link-btn';
-      a.textContent = 'Open ↗';
+      a.textContent = node.link.includes('drive.google.com') || node.link.includes('docs.google.com')
+        ? 'Open Drive ↗'
+        : 'Open ↗';
       form.append(a);
     }
 
