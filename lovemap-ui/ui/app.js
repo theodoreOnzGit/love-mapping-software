@@ -1843,7 +1843,17 @@ function renderActivitiesGrid() {
     rightBtns.append(gLink, privBtn, stdBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
-    card.append(badgesWrap, photoWidget, footer);
+    const searchQuery = `${node.title} ${ACTIVITY_CATEGORY_LABELS[node.category] || ''}`.trim();
+    const googlePreview = buildPostLinkPreviewCard({
+      url: `https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`,
+      label: `Search "${node.title}" on Google`,
+    });
+    if (googlePreview) {
+      googlePreview.style.marginTop = '0.4rem';
+      card.append(badgesWrap, photoWidget, footer, googlePreview);
+    } else {
+      card.append(badgesWrap, photoWidget, footer);
+    }
     activitiesGridListEl.appendChild(card);
   }
 }
