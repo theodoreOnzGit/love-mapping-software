@@ -340,6 +340,42 @@ const importTomlInput = document.getElementById('import-toml-input');
 const exportFolderBtn = document.getElementById('export-folder-btn');
 const importFolderInput = document.getElementById('import-folder-input');
 const topbarExportFolderBtn = document.getElementById('topbar-export-folder-btn');
+const topbarDriveBackupBtn = document.getElementById('topbar-drive-backup-btn');
+
+if (topbarDriveBackupBtn) {
+  topbarDriveBackupBtn.addEventListener('click', async () => {
+    if (invoke) {
+      try {
+        const lastDir = localStorage.getItem(EXPORT_DIR_KEY) || '';
+        const msg = await invoke('export_private_zip_for_drive', {
+          lastDir: lastDir || null,
+        });
+        if (msg) showToast(msg);
+      } catch (err) {
+        showToast(`Drive backup failed: ${err}`);
+      }
+    } else {
+      const snapshot = {
+        exported_at: new Date().toISOString(),
+        posts: localPosts,
+        post_edges: postEdgesById,
+        places: placesCache,
+        private_nodes: [...privateNodeTitles],
+      };
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'lovemap-private-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      window.open('https://drive.google.com/drive/my-drive', '_blank', 'noopener,noreferrer');
+      showToast('Downloaded private backup & opened Google Drive');
+    }
+  });
+}
 const topbarImportFolderInput = document.getElementById('topbar-import-folder-input');
 const toggleTomlPreviewBtn = document.getElementById('toggle-toml-preview-btn');
 const tomlPreviewEl = document.getElementById('toml-preview');

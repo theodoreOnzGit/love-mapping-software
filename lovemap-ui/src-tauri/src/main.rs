@@ -338,6 +338,85 @@ fn delete_post(state: State<'_, AppState>, post_id: String, edges_to_remove: Vec
     state.client.delete_post(post_id, edges_to_remove)
 }
 
+fn zip_dir_recursive(
+    root: &Path,
+    current: &Path,
+    zip: &mut zip::ZipWriter<std::fs::File>,
+    opts: zip::write::SimpleFileOptions,
+) -> Result<usize, String> {
+    let mut count = 0usize;
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return Ok(0);
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            count += zip_dir_recursive(root, &path, zip, opts)?;
+        } else if path.is_file() {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let bytes = std::fs::read(&path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+            zip.start_file(&rel, opts).map_err(|e| e.to_string())?;
+            std::io::Write::write_all(zip, &bytes).map_err(|e| e.to_string())?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+fn export_private_zip_for_drive(last_dir: Option<String>) -> Result<Option<String>, String> {
+    let mut dialog = rfd::FileDialog::new()
+        .set_title("Save Private Love Map Backup (.zip) for Google Drive")
+        .set_file_name("lovemap-private-backup.zip")
+        .add_filter("ZIP archive", &["zip"]);
+    if let Some(dir) = last_dir
+        && !dir.trim().is_empty()
+    {
+        let p = PathBuf::from(dir.trim());
+        if p.exists() {
+            dialog = dialog.set_directory(p);
+        }
+    }
+    let Some(zip_path) = dialog.save_file() else {
+        return Ok(None);
+    };
+
+    let personal_toml = resolve_personal_pack_path();
+    let packs_dir = personal_toml
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let file = std::fs::File::create(&zip_path)
+        .map_err(|e| format!("failed to create {}: {e}", zip_path.display()))?;
+    let mut zip = zip::ZipWriter::new(file);
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+
+    let mut count = 0usize;
+    let personal_toml = packs_dir.join("personal.toml");
+    if personal_toml.is_file() {
+        let bytes = std::fs::read(&personal_toml).map_err(|e| e.to_string())?;
+        zip.start_file("personal.toml", opts).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut zip, &bytes).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+    let personal_dir = packs_dir.join("personal");
+    if personal_dir.is_dir() {
+        count += zip_dir_recursive(&packs_dir, &personal_dir, &mut zip, opts)?;
+    }
+    zip.finish().map_err(|e| e.to_string())?;
+
+    let _ = open_external_url("https://drive.google.com/drive/my-drive".to_string());
+    Ok(Some(format!(
+        "Saved {count} private file(s) to {} and opened Google Drive",
+        zip_path.display()
+    )))
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
@@ -429,6 +508,7 @@ fn main() {
             rename_alias,
             export_pack_toml,
             export_pack_folder,
+            export_private_zip_for_drive,
             sync_export_folder,
             save_personal_photo,
             load_personal_photos,
