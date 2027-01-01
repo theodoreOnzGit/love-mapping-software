@@ -339,6 +339,25 @@ fn delete_post(state: State<'_, AppState>, post_id: String, edges_to_remove: Vec
 }
 
 #[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Only http:// and https:// URLs can be opened".to_string());
+    }
+    #[cfg(target_os = "linux")]
+    let status = std::process::Command::new("xdg-open").arg(trimmed).spawn();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(trimmed).spawn();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "start", "", trimmed])
+        .spawn();
+    status
+        .map(|_| ())
+        .map_err(|e| format!("failed to open URL: {e}"))
+}
+
+#[tauri::command]
 fn list_posts(state: State<'_, AppState>) -> Vec<MemoryPost> {
     state.client.list_posts()
 }
@@ -421,6 +440,7 @@ fn main() {
             update_post,
             delete_post,
             list_posts,
+            open_external_url,
             load_picture_blob,
             save_local_picture,
         ])
