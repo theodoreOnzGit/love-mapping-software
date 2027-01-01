@@ -64,6 +64,19 @@ impl EmbeddedLink {
     }
 }
 
+fn is_none_or_empty<T>(opt: &Option<Vec<T>>) -> bool {
+    opt.as_ref().is_none_or(Vec::is_empty)
+}
+
+fn deserialize_opt_nonempty_vec<'de, D, T>(deserializer: D) -> Result<Option<Vec<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    let opt = Option::<Vec<T>>::deserialize(deserializer)?;
+    Ok(opt.filter(|v| !v.is_empty()))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MemoryPost {
     pub id: String,
@@ -84,8 +97,12 @@ pub struct MemoryPost {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<String>,
     /// Embedded external links (YouTube, Google Maps, spreadsheets, vendor sites, articles).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub links: Vec<EmbeddedLink>,
+    #[serde(
+        default,
+        skip_serializing_if = "is_none_or_empty",
+        deserialize_with = "deserialize_opt_nonempty_vec"
+    )]
+    pub links: Option<Vec<EmbeddedLink>>,
     /// Thematic Love Map boards this post belongs to (e.g. `"Wedding & Events"`, `"House Planning"`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub themes: Vec<String>,
@@ -115,7 +132,7 @@ impl Post {
             Self::Album(post)
         } else if post.media.len() == 1 {
             Self::Photo(post)
-        } else if !post.links.is_empty() {
+        } else if post.links.as_ref().is_some_and(|l| !l.is_empty()) {
             Self::Link(post)
         } else if !post.events.is_empty() {
             Self::Milestone(post)
@@ -316,10 +333,10 @@ mod tests {
             times: vec!["Q1 2027".to_string()],
             places: vec!["Kovan".to_string(), "Marina Bay".to_string()],
             events: vec!["Wedding Planning".to_string()],
-            links: vec![EmbeddedLink::new(
+            links: Some(vec![EmbeddedLink::new(
                 "https://docs.google.com/spreadsheets/d/123".to_string(),
                 Some("Banquet Budget".to_string()),
-            )],
+            )]),
             themes: vec!["Wedding & Events".to_string(), "Finance & Budgeting".to_string()],
             ..Default::default()
         });
@@ -328,5 +345,12 @@ mod tests {
         assert_eq!(link_post.visibility(), Visibility::Private);
         assert_eq!(link_post.all_times(), vec!["2026-12-30", "Q1 2027"]);
         assert_eq!(link_post.all_places(), vec!["Kovan", "Marina Bay"]);
+
+        // Empty `links = []` normalizes to `None` on deserialize and is omitted on serialize
+        let empty_json = r#"{"id":"p1","text":"hi","visibility":"private","links":[]}"#;
+        let parsed: MemoryPost = serde_json::from_str(empty_json).unwrap();
+        assert_eq!(parsed.links, None);
+        let serialized = serde_json::to_string(&parsed).unwrap();
+        assert!(!serialized.contains("\"links\""));
     }
 }
