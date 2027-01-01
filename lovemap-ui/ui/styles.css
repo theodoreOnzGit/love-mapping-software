@@ -1447,3 +1447,87 @@ button:disabled {
 .lovemap-edges-svg {
   overflow: visible;
 }
+
+/* Facebook-style zero-CORS link preview cards on posts */
+.post-link-previews {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+.post-link-card {
+  display: flex;
+  align-items: stretch;
+  gap: 0.7rem;
+  background: rgba(40, 40, 40, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.post-link-card:hover {
+  border-color: var(--accent);
+  background: rgba(60, 56, 54, 0.85);
+}
+
+.post-link-thumb {
+  width: 120px;
+  min-width: 120px;
+  height: 76px;
+  object-fit: cover;
+  background: #1d2021;
+  display: block;
+}
+
+.post-link-icon-box {
+  width: 56px;
+  min-width: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(29, 32, 33, 0.85);
+  font-size: 1.45rem;
+}
+
+.post-link-icon-box img {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+}
+
+.post-link-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.45rem 0.65rem 0.45rem 0;
+  min-width: 0;
+  flex: 1;
+}
+
+.post-link-domain {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.post-link-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.post-link-url {
+  font-size: 0.75rem;
+  color: #83a598;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

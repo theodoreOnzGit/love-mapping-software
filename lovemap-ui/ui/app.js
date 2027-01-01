@@ -82,6 +82,88 @@ const addPostLinkBtnEl = document.getElementById('add-post-link-btn');
 const postLinkChipsEl = document.getElementById('post-link-chips');
 let selectedPostLinks = []; // [{ url, label }]
 
+function extractYouTubeId(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.includes('youtu.be')) return u.pathname.replace(/^\//, '').split('/')[0] || null;
+    if (u.hostname.includes('youtube.com')) {
+      if (u.searchParams.get('v')) return u.searchParams.get('v');
+      const m = u.pathname.match(/\/(?:shorts|embed)\/([^/?]+)/);
+      if (m) return m[1];
+    }
+  } catch {}
+  return null;
+}
+
+function buildPostLinkPreviewCard(link) {
+  const url = String(link?.url || '').trim();
+  if (!url) return null;
+  const a = document.createElement('a');
+  a.className = 'post-link-card';
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+
+  const ytId = extractYouTubeId(url);
+  let hostname = '';
+  try {
+    hostname = new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    hostname = 'link';
+  }
+
+  if (ytId) {
+    const img = document.createElement('img');
+    img.className = 'post-link-thumb';
+    img.src = `https://img.youtube.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg`;
+    img.alt = link.label || 'YouTube video preview';
+    img.loading = 'lazy';
+    a.appendChild(img);
+  } else {
+    const iconBox = document.createElement('div');
+    iconBox.className = 'post-link-icon-box';
+    if (url.includes('docs.google.com/spreadsheets')) {
+      iconBox.textContent = '📊';
+    } else if (url.includes('docs.google.com/document')) {
+      iconBox.textContent = '📄';
+    } else if (url.includes('docs.google.com/presentation')) {
+      iconBox.textContent = '📽️';
+    } else if (url.includes('drive.google.com/drive/folders')) {
+      iconBox.textContent = '📁';
+    } else if (url.includes('drive.google.com')) {
+      iconBox.textContent = '☁️';
+    } else if (url.includes('maps.google.') || url.includes('goo.gl/maps')) {
+      iconBox.textContent = '📍';
+    } else {
+      const fav = document.createElement('img');
+      fav.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`;
+      fav.alt = '';
+      fav.loading = 'lazy';
+      iconBox.appendChild(fav);
+    }
+    a.appendChild(iconBox);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'post-link-body';
+
+  const domainEl = document.createElement('span');
+  domainEl.className = 'post-link-domain';
+  domainEl.textContent = ytId ? 'YouTube' : hostname;
+
+  const titleEl = document.createElement('span');
+  titleEl.className = 'post-link-title';
+  titleEl.textContent = link.label || formatWebLinkLabel(link);
+
+  const urlEl = document.createElement('span');
+  urlEl.className = 'post-link-url';
+  urlEl.textContent = url;
+
+  body.append(domainEl, titleEl, urlEl);
+  a.appendChild(body);
+  return a;
+}
+
 function formatWebLinkLabel(link) {
   if (link.label && link.label.trim()) return link.label.trim();
   const u = String(link.url || '');
@@ -2822,6 +2904,19 @@ function renderFeed(posts) {
     }
 
     card.appendChild(linksWrap);
+
+    if (Array.isArray(post.links) && post.links.length > 0) {
+      const previewsWrap = document.createElement('div');
+      previewsWrap.className = 'post-link-previews';
+      for (const link of post.links) {
+        const previewCard = buildPostLinkPreviewCard(link);
+        if (previewCard) previewsWrap.appendChild(previewCard);
+      }
+      if (previewsWrap.childElementCount > 0) {
+        card.appendChild(previewsWrap);
+      }
+    }
+
     feedEl.appendChild(card);
   }
 }
