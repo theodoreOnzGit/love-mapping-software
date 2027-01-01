@@ -77,6 +77,77 @@ const composerMapNodesEl = document.getElementById('composer-map-nodes');
 const composerMapEdgesEl = document.getElementById('composer-map-edges');
 const mediaInputEl = document.getElementById('media-input');
 const mediaCountEl = document.getElementById('media-count');
+const postLinkInputEl = document.getElementById('post-link-input');
+const addPostLinkBtnEl = document.getElementById('add-post-link-btn');
+const postLinkChipsEl = document.getElementById('post-link-chips');
+let selectedPostLinks = []; // [{ url, label }]
+
+function formatWebLinkLabel(link) {
+  if (link.label && link.label.trim()) return link.label.trim();
+  const u = String(link.url || '');
+  if (u.includes('drive.google.com') || u.includes('docs.google.com')) return 'Google Drive';
+  if (u.includes('maps.google.') || u.includes('goo.gl/maps')) return 'Google Maps';
+  if (u.includes('youtube.com') || u.includes('youtu.be')) return 'YouTube';
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return u.slice(0, 28);
+  }
+}
+
+function renderPostLinkChips() {
+  if (!postLinkChipsEl) return;
+  postLinkChipsEl.innerHTML = '';
+  for (let i = 0; i < selectedPostLinks.length; i += 1) {
+    const link = selectedPostLinks[i];
+    const chip = document.createElement('span');
+    chip.className = 'pill';
+
+    const a = document.createElement('a');
+    a.href = link.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.color = '#83a598';
+    a.textContent = `🔗 ${formatWebLinkLabel(link)} ↗`;
+
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'pill-remove';
+    rm.textContent = '×';
+    rm.title = `Remove link ${link.url}`;
+    rm.addEventListener('click', () => {
+      selectedPostLinks.splice(i, 1);
+      renderPostLinkChips();
+    });
+
+    chip.append(a, rm);
+    postLinkChipsEl.appendChild(chip);
+  }
+}
+
+function addPostLinkFromInput() {
+  if (!postLinkInputEl) return;
+  const raw = postLinkInputEl.value.trim();
+  if (!raw) return;
+  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  if (!selectedPostLinks.some((l) => l.url === url)) {
+    selectedPostLinks.push({ url, label: null });
+    renderPostLinkChips();
+  }
+  postLinkInputEl.value = '';
+}
+
+if (addPostLinkBtnEl) {
+  addPostLinkBtnEl.addEventListener('click', addPostLinkFromInput);
+}
+if (postLinkInputEl) {
+  postLinkInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addPostLinkFromInput();
+    }
+  });
+}
 const importZipInputEl = document.getElementById('import-zip-input');
 const visibilityEl = document.getElementById('visibility-public');
 const visibilityLabelEl = document.getElementById('visibility-label');
@@ -2436,6 +2507,8 @@ function exitEditMode() {
   selectedPlaces = [];
   renderPlaceChips();
   attachedNodes = [];
+  selectedPostLinks = [];
+  renderPostLinkChips();
   pendingEdges = [];
   dismissedProposedEdges = new Set();
   pendingAliasMerges = [];
@@ -2543,6 +2616,11 @@ function renderFeed(posts) {
         ? 'Public (Wedding Site)'
         : 'Private (Encrypted)';
       attachedNodes = [...(post.linked_nodes || [])];
+      selectedPostLinks = (post.links || []).map((l) => ({
+        url: l.url,
+        label: l.label || null,
+      }));
+      renderPostLinkChips();
       pendingEdges = (postEdgesById[post.id] || post.edges || []).map((e) => ({
         from: e.from,
         to: e.to,
@@ -2600,6 +2678,18 @@ function renderFeed(posts) {
       span.className = 'pill';
       span.textContent = nodeById(id)?.title || id;
       linksWrap.appendChild(span);
+    }
+    for (const link of post.links || []) {
+      if (!link || !link.url) continue;
+      const a = document.createElement('a');
+      a.href = link.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.className = 'pill';
+      a.style.color = '#83a598';
+      a.style.textDecoration = 'none';
+      a.textContent = `🔗 ${formatWebLinkLabel(link)} ↗`;
+      linksWrap.appendChild(a);
     }
 
     card.appendChild(linksWrap);
@@ -5352,6 +5442,7 @@ postBtnEl.addEventListener('click', async () => {
   savePlaces();
   renderPlacesList();
 
+  addPostLinkFromInput();
   const post = {
     id: postId,
     text,
@@ -5360,6 +5451,7 @@ postBtnEl.addEventListener('click', async () => {
     place_label: placeLabel,
     visibility: visibilityEl.checked ? 'public' : 'private',
     linked_nodes: [...attachedNodes],
+    links: selectedPostLinks.map((l) => ({ url: l.url, label: l.label || null })),
     edges: postCompoundEdges,
   };
 
@@ -5383,6 +5475,7 @@ postBtnEl.addEventListener('click', async () => {
         target.place_label = post.place_label;
         target.visibility = post.visibility;
         target.linked_nodes = post.linked_nodes;
+        target.links = post.links;
         target.edges = post.edges;
       }
       saveLocalPosts(localPosts);
@@ -5408,6 +5501,8 @@ postBtnEl.addEventListener('click', async () => {
   mediaInputEl.value = '';
   mediaCountEl.textContent = 'No photos selected';
   attachedNodes = [];
+  selectedPostLinks = [];
+  renderPostLinkChips();
   pendingEdges = [];
   dismissedProposedEdges = new Set();
   pendingAliasMerges = [];

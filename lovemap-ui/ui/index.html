@@ -123,7 +123,7 @@
             ></textarea>
           </div>
 
-          <!-- 2. Multimedia -->
+          <!-- 2. Multimedia & Web Links -->
           <div class="media-row">
             <label class="file-btn">
               + Add Photos / Album
@@ -131,6 +131,17 @@
             </label>
             <span id="media-count" class="muted">No photos selected</span>
           </div>
+          <div class="media-row" style="margin-top: 0.4rem; flex-wrap: wrap;">
+            <input
+              type="url"
+              id="post-link-input"
+              class="add-alias-input"
+              style="flex: 1 1 220px;"
+              placeholder="+ Attach web link (Google Drive, Maps, YouTube, article...) & press Enter"
+            />
+            <button type="button" id="add-post-link-btn" class="secondary-btn small-btn">+ Link</button>
+          </div>
+          <div id="post-link-chips" class="place-chips" style="margin-bottom: 0.4rem;"></div>
 
           <!-- 3. Live Mini-Map (center: Time & Place + live draggable graph) -->
           <div id="composer-map-wrap" class="composer-map-wrap">
