@@ -36,6 +36,7 @@
   let connectMode = false;
   let connectSourceId = null;
   let selectedNodeId = null;
+  let selectedEdgeId = null;
   let zoom = 1;
   let panX = 0;
   let panY = 0;
@@ -169,13 +170,11 @@
       text.setAttribute('class', 'lovemap-edge-label');
       text.textContent = edge.label || 'relates to';
 
-      g.addEventListener('click', () => {
-        if (confirm(`Remove connection "${a.title} — ${edge.label} → ${b.title}"?`)) {
-          state.edges = state.edges.filter((e) => e.id !== edge.id);
-          saveState();
-          renderEdges();
-          renderStats();
-        }
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        selectedEdgeId = edge.id;
+        selectedNodeId = null;
+        renderAll();
       });
 
       g.append(line, text);
@@ -192,39 +191,172 @@
 
   function renderInspector() {
     inspectorEl.innerHTML = '';
+
+    // 1. Connection (Edge) CRUD menu
+    if (selectedEdgeId) {
+      const edge = state.edges.find((e) => e.id === selectedEdgeId);
+      if (edge) {
+        const fromNode = state.nodes.find((n) => n.id === edge.from);
+        const toNode = state.nodes.find((n) => n.id === edge.to);
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.flexWrap = 'wrap';
+        row.style.alignItems = 'center';
+        row.style.gap = '0.45rem';
+
+        const header = document.createElement('strong');
+        header.textContent = `${fromNode ? fromNode.title : edge.from} → ${toNode ? toNode.title : edge.to}`;
+
+        const labelInput = document.createElement('input');
+        labelInput.type = 'text';
+        labelInput.className = 'add-alias-input';
+        labelInput.style.maxWidth = '180px';
+        labelInput.value = edge.label || '';
+        labelInput.placeholder = 'Connection label...';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn small-btn';
+        saveBtn.textContent = 'Save';
+        saveBtn.addEventListener('click', () => {
+          edge.label = labelInput.value.trim() || 'relates to';
+          saveState();
+          renderAll();
+        });
+
+        const flipBtn = document.createElement('button');
+        flipBtn.type = 'button';
+        flipBtn.className = 'secondary-btn small-btn';
+        flipBtn.textContent = '⇄ Flip';
+        flipBtn.addEventListener('click', () => {
+          const tmp = edge.from;
+          edge.from = edge.to;
+          edge.to = tmp;
+          saveState();
+          renderAll();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'secondary-btn small-btn danger-btn';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          state.edges = state.edges.filter((e) => e.id !== edge.id);
+          selectedEdgeId = null;
+          saveState();
+          renderAll();
+        });
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'link-btn';
+        closeBtn.textContent = 'Close';
+        closeBtn.addEventListener('click', () => {
+          selectedEdgeId = null;
+          renderAll();
+        });
+
+        row.append(header, labelInput, saveBtn, flipBtn, delBtn, closeBtn);
+        inspectorEl.appendChild(row);
+        return;
+      }
+      selectedEdgeId = null;
+    }
+
+    // 2. Node CRUD menu
     const node = state.nodes.find((n) => n.id === selectedNodeId);
     if (!node) {
       inspectorEl.textContent = connectMode
         ? connectSourceId
           ? 'Connect mode: click a target node to link.'
           : 'Connect mode: click a source node first.'
-        : 'Drag nodes to arrange them spatially, or drag empty canvas to pan. Click a node to inspect or open embedded links.';
+        : 'Drag nodes to arrange them spatially, or drag empty canvas to pan. Click any node or connection for its CRUD menu.';
       return;
     }
 
-    const title = document.createElement('strong');
-    title.textContent = node.title;
-    const theme = document.createElement('span');
-    theme.className = 'pill';
-    theme.textContent = node.theme;
-    inspectorEl.append(title, ' ', theme);
+    const form = document.createElement('form');
+    form.style.display = 'flex';
+    form.style.flexWrap = 'wrap';
+    form.style.alignItems = 'center';
+    form.style.gap = '0.45rem';
 
-    if (node.link) {
-      const a = document.createElement('a');
-      a.href = node.link;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.className = 'link-btn';
-      a.style.marginLeft = '0.6rem';
-      a.textContent = 'Open embedded link ↗';
-      inspectorEl.append(a);
+    const titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.className = 'add-alias-input';
+    titleInput.style.minWidth = '150px';
+    titleInput.style.flex = '1 1 160px';
+    titleInput.value = node.title;
+    titleInput.placeholder = 'Node title...';
+
+    const themeSelect = document.createElement('select');
+    themeSelect.className = 'connector-select';
+    for (const t of THEMES.filter((x) => x !== 'All')) {
+      const opt = document.createElement('option');
+      opt.value = t;
+      opt.textContent = t;
+      themeSelect.appendChild(opt);
     }
+    themeSelect.value = node.theme || 'Memories';
+
+    const linkInput = document.createElement('input');
+    linkInput.type = 'url';
+    linkInput.className = 'add-alias-input';
+    linkInput.style.minWidth = '150px';
+    linkInput.style.flex = '1 1 160px';
+    linkInput.value = node.link || '';
+    linkInput.placeholder = 'Optional URL (https://...)';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'submit';
+    saveBtn.className = 'primary-btn small-btn';
+    saveBtn.textContent = 'Save';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nextTitle = titleInput.value.trim();
+      if (nextTitle) node.title = nextTitle;
+      node.theme = themeSelect.value || 'Memories';
+      node.link = linkInput.value.trim();
+      saveState();
+      renderAll();
+    });
+
+    const connectBtn = document.createElement('button');
+    connectBtn.type = 'button';
+    connectBtn.className = 'secondary-btn small-btn';
+    connectBtn.textContent = '+ Connect';
+    connectBtn.addEventListener('click', () => {
+      connectMode = true;
+      connectSourceId = node.id;
+      if (connectToggleBtn) {
+        connectToggleBtn.classList.add('active');
+        connectToggleBtn.textContent = 'Connecting… (Done)';
+      }
+      renderAll();
+    });
+
+    const dupBtn = document.createElement('button');
+    dupBtn.type = 'button';
+    dupBtn.className = 'secondary-btn small-btn';
+    dupBtn.textContent = 'Duplicate';
+    dupBtn.addEventListener('click', () => {
+      const copy = {
+        ...node,
+        id: `lm:${Date.now()}`,
+        title: `${node.title} (copy)`,
+        x: node.x + 28,
+        y: node.y + 28,
+      };
+      state.nodes.push(copy);
+      selectedNodeId = copy.id;
+      saveState();
+      renderAll();
+    });
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
-    delBtn.className = 'link-btn';
-    delBtn.style.marginLeft = '0.8rem';
-    delBtn.textContent = 'Remove node';
+    delBtn.className = 'secondary-btn small-btn danger-btn';
+    delBtn.textContent = 'Delete';
     delBtn.addEventListener('click', () => {
       state.nodes = state.nodes.filter((n) => n.id !== node.id);
       state.edges = state.edges.filter((e) => e.from !== node.id && e.to !== node.id);
@@ -232,7 +364,20 @@
       saveState();
       renderAll();
     });
-    inspectorEl.append(delBtn);
+
+    form.append(titleInput, themeSelect, linkInput, saveBtn, connectBtn, dupBtn, delBtn);
+
+    if (node.link) {
+      const a = document.createElement('a');
+      a.href = node.link;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.className = 'link-btn';
+      a.textContent = 'Open ↗';
+      form.append(a);
+    }
+
+    inspectorEl.appendChild(form);
   }
 
   function attachDrag(el, node) {
@@ -297,6 +442,7 @@
         }
       } else {
         selectedNodeId = node.id;
+        selectedEdgeId = null;
         renderAll();
       }
     });
