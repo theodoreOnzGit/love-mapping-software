@@ -82,6 +82,106 @@ const addPostLinkBtnEl = document.getElementById('add-post-link-btn');
 const postLinkChipsEl = document.getElementById('post-link-chips');
 let selectedPostLinks = []; // [{ url, label }]
 
+const WIKI_PREVIEW_CACHE_KEY = 'lovemap_wiki_preview_cache_v1';
+const wikiPreviewCache = (() => {
+  try {
+    const raw = localStorage.getItem(WIKI_PREVIEW_CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+})();
+const wikiPreviewInFlight = new Map();
+
+function saveWikiPreviewCache() {
+  try {
+    localStorage.setItem(WIKI_PREVIEW_CACHE_KEY, JSON.stringify(wikiPreviewCache));
+  } catch {}
+}
+
+async function fetchWikiPreview(query) {
+  const key = String(query || '').trim().toLowerCase();
+  if (!key) return null;
+  if (Object.prototype.hasOwnProperty.call(wikiPreviewCache, key)) {
+    return wikiPreviewCache[key];
+  }
+  if (wikiPreviewInFlight.has(key)) return wikiPreviewInFlight.get(key);
+
+  const task = (async () => {
+    try {
+      // 1. Direct summary lookup
+      const directUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+        query.trim().replace(/\s+/g, '_')
+      )}`;
+      let resp = await fetch(directUrl);
+      let data = resp.ok ? await resp.json() : null;
+      // 2. Fallback to Wikipedia opensearch for best title match
+      if (!data || data.type === 'disambiguation' || (!data.thumbnail && !data.extract)) {
+        const searchResp = await fetch(
+          `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(
+            query.trim()
+          )}&limit=1&namespace=0&format=json&origin=*`
+        );
+        if (searchResp.ok) {
+          const arr = await searchResp.json();
+          const bestTitle = Array.isArray(arr?.[1]) ? arr[1][0] : null;
+          if (bestTitle) {
+            const sumResp = await fetch(
+              `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+                bestTitle.replace(/\s+/g, '_')
+              )}`
+            );
+            if (sumResp.ok) data = await sumResp.json();
+          }
+        }
+      }
+      const result =
+        data && (data.thumbnail?.source || data.extract)
+          ? {
+              thumb: data.thumbnail?.source || null,
+              extract: data.extract ? String(data.extract).slice(0, 110) : null,
+              title: data.title || null,
+            }
+          : null;
+      wikiPreviewCache[key] = result;
+      saveWikiPreviewCache();
+      return result;
+    } catch {
+      return null;
+    } finally {
+      wikiPreviewInFlight.delete(key);
+    }
+  })();
+
+  wikiPreviewInFlight.set(key, task);
+  return task;
+}
+
+function enrichCardWithWikiPreview(cardEl, query) {
+  if (!cardEl || !query) return;
+  fetchWikiPreview(query).then((info) => {
+    if (!info || !cardEl.isConnected) return;
+    if (info.thumb) {
+      const existingIcon = cardEl.querySelector('.post-link-icon-box');
+      if (existingIcon) {
+        const img = document.createElement('img');
+        img.className = 'post-link-thumb';
+        img.src = info.thumb;
+        img.alt = info.title || query;
+        img.loading = 'lazy';
+        existingIcon.replaceWith(img);
+      }
+    }
+    if (info.extract) {
+      const urlEl = cardEl.querySelector('.post-link-url');
+      if (urlEl) {
+        urlEl.textContent = info.extract;
+        urlEl.style.color = 'var(--muted)';
+      }
+    }
+  });
+}
+
 function extractYouTubeId(url) {
   try {
     const u = new URL(url);
@@ -161,6 +261,28 @@ function buildPostLinkPreviewCard(link) {
 
   body.append(domainEl, titleEl, urlEl);
   a.appendChild(body);
+
+  // Enrich non-YouTube/non-Drive/non-Maps links with cached zero-key Wikipedia thumbnail + summary
+  if (!ytId && !url.includes('drive.google.com') && !url.includes('docs.google.com') && !url.includes('maps.google.')) {
+    let wikiQuery = link.wikiQuery || null;
+    if (!wikiQuery && url.includes('wikipedia.org/wiki/')) {
+      try {
+        wikiQuery = decodeURIComponent(new URL(url).pathname.replace(/^\/wiki\//, '')).replace(/_/g, ' ');
+      } catch {}
+    }
+    if (!wikiQuery && url.includes('google.com/search')) {
+      try {
+        wikiQuery = new URL(url).searchParams.get('q');
+      } catch {}
+    }
+    if (!wikiQuery && link.label) {
+      wikiQuery = link.label;
+    }
+    if (wikiQuery) {
+      enrichCardWithWikiPreview(a, wikiQuery);
+    }
+  }
+
   return a;
 }
 
@@ -1847,6 +1969,7 @@ function renderActivitiesGrid() {
     const googlePreview = buildPostLinkPreviewCard({
       url: `https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`,
       label: `Search "${node.title}" on Google`,
+      wikiQuery: node.title,
     });
     if (googlePreview) {
       googlePreview.style.marginTop = '0.4rem';
