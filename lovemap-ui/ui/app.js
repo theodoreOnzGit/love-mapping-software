@@ -3925,19 +3925,6 @@ document.addEventListener('click', (e) => {
     closeNodeContextMenu();
   }
 });
-document.addEventListener('click', (e) => {
-  if (!invoke) return;
-  const link = e.target?.closest?.('a[href]');
-  if (!link) return;
-  const href = link.getAttribute('href') || '';
-  if (/^https?:\/\//i.test(href)) {
-    e.preventDefault();
-    invoke('open_external_url', { url: href }).catch((err) => {
-      showToast(`Could not open link: ${err}`);
-    });
-  }
-});
-
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeNodeContextMenu();
 });
