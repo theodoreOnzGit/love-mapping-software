@@ -1500,11 +1500,20 @@ function renderPlacesList() {
       onChange: () => renderPlacesList(),
     });
 
+    const gLink = document.createElement('a');
+    gLink.href = `https://www.google.com/search?q=${encodeURIComponent(place)}`;
+    gLink.target = '_blank';
+    gLink.rel = 'noopener noreferrer';
+    gLink.className = 'map-edge-custom-btn';
+    gLink.style.textDecoration = 'none';
+    gLink.textContent = '🔍';
+    gLink.title = `Search "${place}" on Google`;
+
     const rightBtns = document.createElement('div');
     rightBtns.style.display = 'inline-flex';
     rightBtns.style.alignItems = 'center';
     rightBtns.style.gap = '0.2rem';
-    rightBtns.append(privBtn, stdBtn, mapBtn, delBtn);
+    rightBtns.append(gLink, privBtn, stdBtn, mapBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
     card.append(catBadge, photoWidget, footer, mapFrame);
@@ -1613,6 +1622,15 @@ function renderAllCategoryLists() {
         },
       });
 
+      const gLink = document.createElement('a');
+      gLink.href = `https://www.google.com/search?q=${encodeURIComponent(`${node.title} ${cfg.label}`)}`;
+      gLink.target = '_blank';
+      gLink.rel = 'noopener noreferrer';
+      gLink.className = 'map-edge-custom-btn';
+      gLink.style.textDecoration = 'none';
+      gLink.textContent = '🔍';
+      gLink.title = `Search "${node.title}" on Google`;
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'alias-remove-btn';
@@ -1623,7 +1641,7 @@ function renderAllCategoryLists() {
         showToast(`Returned "${node.title}" to unsorted Glossary`);
       });
 
-      chip.append(labelBtn, privBtn, stdBtn, delBtn);
+      chip.append(labelBtn, gLink, privBtn, stdBtn, delBtn);
       cfg.listEl.appendChild(chip);
     }
   }
@@ -1799,6 +1817,15 @@ function renderActivitiesGrid() {
       },
     });
 
+    const gLink = document.createElement('a');
+    gLink.href = `https://www.google.com/search?q=${encodeURIComponent(`${node.title} ${ACTIVITY_CATEGORY_LABELS[node.category] || ''}`.trim())}`;
+    gLink.target = '_blank';
+    gLink.rel = 'noopener noreferrer';
+    gLink.className = 'map-edge-custom-btn';
+    gLink.style.textDecoration = 'none';
+    gLink.textContent = '🔍';
+    gLink.title = `Search "${node.title}" on Google`;
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'alias-remove-btn';
@@ -1813,7 +1840,7 @@ function renderActivitiesGrid() {
     rightBtns.style.display = 'inline-flex';
     rightBtns.style.alignItems = 'center';
     rightBtns.style.gap = '0.2rem';
-    rightBtns.append(privBtn, stdBtn, delBtn);
+    rightBtns.append(gLink, privBtn, stdBtn, delBtn);
 
     footer.append(labelBtn, rightBtns);
     card.append(badgesWrap, photoWidget, footer);
