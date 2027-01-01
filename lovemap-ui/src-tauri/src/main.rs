@@ -528,7 +528,10 @@ fn open_external_url(url: String) -> Result<(), String> {
         return Err("Only http:// and https:// URLs can be opened".to_string());
     }
     #[cfg(target_os = "linux")]
-    let status = std::process::Command::new("xdg-open").arg(trimmed).spawn();
+    let status = std::process::Command::new("gio")
+        .args(["open", trimmed])
+        .spawn()
+        .or_else(|_| std::process::Command::new("xdg-open").arg(trimmed).spawn());
     #[cfg(target_os = "macos")]
     let status = std::process::Command::new("open").arg(trimmed).spawn();
     #[cfg(target_os = "windows")]
