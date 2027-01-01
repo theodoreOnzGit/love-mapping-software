@@ -346,7 +346,7 @@ if (topbarDriveBackupBtn) {
   topbarDriveBackupBtn.addEventListener('click', async () => {
     if (invoke) {
       try {
-        const lastDir = localStorage.getItem(EXPORT_DIR_KEY) || '';
+        const lastDir = localStorage.getItem('lovemap_export_folder_v1') || '';
         const msg = await invoke('export_private_zip_for_drive', {
           lastDir: lastDir || null,
         });
