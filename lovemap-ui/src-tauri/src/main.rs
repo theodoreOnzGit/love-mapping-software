@@ -368,7 +368,10 @@ fn zip_dir_recursive(
 }
 
 #[tauri::command]
-fn export_private_zip_for_drive(last_dir: Option<String>) -> Result<Option<String>, String> {
+fn export_private_zip_for_drive(
+    last_dir: Option<String>,
+    drive_url: Option<String>,
+) -> Result<Option<String>, String> {
     let mut dialog = rfd::FileDialog::new()
         .set_title("Save Private Love Map Backup (.zip) for Google Drive")
         .set_file_name("lovemap-private-backup.zip")
@@ -397,7 +400,6 @@ fn export_private_zip_for_drive(last_dir: Option<String>) -> Result<Option<Strin
         .compression_method(zip::CompressionMethod::Deflated);
 
     let mut count = 0usize;
-    let personal_toml = packs_dir.join("personal.toml");
     if personal_toml.is_file() {
         let bytes = std::fs::read(&personal_toml).map_err(|e| e.to_string())?;
         zip.start_file("personal.toml", opts).map_err(|e| e.to_string())?;
@@ -410,9 +412,13 @@ fn export_private_zip_for_drive(last_dir: Option<String>) -> Result<Option<Strin
     }
     zip.finish().map_err(|e| e.to_string())?;
 
-    let _ = open_external_url("https://drive.google.com/drive/my-drive".to_string());
+    let target_url = drive_url
+        .map(|u| u.trim().to_string())
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .unwrap_or_else(|| "https://drive.google.com/drive/my-drive".to_string());
+    let _ = open_external_url(target_url);
     Ok(Some(format!(
-        "Saved {count} private file(s) to {} and opened Google Drive",
+        "Saved {count} private file(s) to {} and opened your Google Drive folder",
         zip_path.display()
     )))
 }

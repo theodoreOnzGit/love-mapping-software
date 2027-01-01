@@ -341,14 +341,43 @@ const exportFolderBtn = document.getElementById('export-folder-btn');
 const importFolderInput = document.getElementById('import-folder-input');
 const topbarExportFolderBtn = document.getElementById('topbar-export-folder-btn');
 const topbarDriveBackupBtn = document.getElementById('topbar-drive-backup-btn');
+const topbarDriveUrlBtn = document.getElementById('topbar-drive-url-btn');
+const DRIVE_FOLDER_URL_KEY = 'lovemap_drive_folder_url_v1';
+
+function promptDriveFolderUrl() {
+  const current = localStorage.getItem(DRIVE_FOLDER_URL_KEY) || '';
+  const next = prompt(
+    'Paste your Google Drive folder link (e.g. https://drive.google.com/drive/folders/...):',
+    current
+  );
+  if (next === null) return current;
+  const trimmed = next.trim();
+  if (trimmed) {
+    localStorage.setItem(DRIVE_FOLDER_URL_KEY, trimmed);
+    showToast('Saved Google Drive folder link');
+  } else {
+    localStorage.removeItem(DRIVE_FOLDER_URL_KEY);
+    showToast('Cleared custom Google Drive folder link');
+  }
+  return trimmed;
+}
+
+if (topbarDriveUrlBtn) {
+  topbarDriveUrlBtn.addEventListener('click', promptDriveFolderUrl);
+}
 
 if (topbarDriveBackupBtn) {
   topbarDriveBackupBtn.addEventListener('click', async () => {
+    let driveUrl = localStorage.getItem(DRIVE_FOLDER_URL_KEY) || '';
+    if (!driveUrl) {
+      driveUrl = promptDriveFolderUrl() || 'https://drive.google.com/drive/my-drive';
+    }
     if (invoke) {
       try {
         const lastDir = localStorage.getItem('lovemap_export_folder_v1') || '';
         const msg = await invoke('export_private_zip_for_drive', {
           lastDir: lastDir || null,
+          driveUrl: driveUrl || null,
         });
         if (msg) showToast(msg);
       } catch (err) {
@@ -371,8 +400,8 @@ if (topbarDriveBackupBtn) {
       a.download = 'lovemap-private-backup.json';
       a.click();
       URL.revokeObjectURL(url);
-      window.open('https://drive.google.com/drive/my-drive', '_blank', 'noopener,noreferrer');
-      showToast('Downloaded private backup & opened Google Drive');
+      window.open(driveUrl, '_blank', 'noopener,noreferrer');
+      showToast('Downloaded private backup & opened your Google Drive folder');
     }
   });
 }
