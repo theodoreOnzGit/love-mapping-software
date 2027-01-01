@@ -341,8 +341,72 @@ const exportFolderBtn = document.getElementById('export-folder-btn');
 const importFolderInput = document.getElementById('import-folder-input');
 const topbarExportFolderBtn = document.getElementById('topbar-export-folder-btn');
 const topbarDriveBackupBtn = document.getElementById('topbar-drive-backup-btn');
+const topbarDriveImportBtn = document.getElementById('topbar-drive-import-btn');
 const topbarDriveUrlBtn = document.getElementById('topbar-drive-url-btn');
 const DRIVE_FOLDER_URL_KEY = 'lovemap_drive_folder_url_v1';
+
+if (topbarDriveImportBtn) {
+  topbarDriveImportBtn.addEventListener('click', async () => {
+    const savedUrl = localStorage.getItem(DRIVE_FOLDER_URL_KEY) || '';
+    const link = prompt(
+      'Google Drive link to open (leave blank to pick a local .zip directly):',
+      savedUrl
+    );
+    if (link === null) return;
+    const trimmed = link.trim();
+    if (trimmed) localStorage.setItem(DRIVE_FOLDER_URL_KEY, trimmed);
+
+    if (invoke) {
+      try {
+        const lastDir = localStorage.getItem('lovemap_export_folder_v1') || '';
+        const msg = await invoke('import_private_zip_from_drive', {
+          lastDir: lastDir || null,
+          driveUrl: trimmed || null,
+        });
+        if (msg) {
+          await syncAllViews();
+          await loadPlacesFromDisk();
+          await loadPhotosFromDisk();
+          const posts = await invoke('list_posts');
+          renderFeed(posts);
+          showToast(msg);
+        }
+      } catch (err) {
+        showToast(`Drive import failed: ${err}`);
+      }
+    } else {
+      if (trimmed) window.open(trimmed, '_blank', 'noopener,noreferrer');
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.accept = '.json,application/json';
+      picker.addEventListener('change', async () => {
+        const file = picker.files?.[0];
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          if (Array.isArray(data.posts)) {
+            localPosts = data.posts;
+            saveLocalPosts(localPosts);
+            renderFeed(localPosts);
+          }
+          if (data.post_edges && typeof data.post_edges === 'object') {
+            postEdgesById = { ...postEdgesById, ...data.post_edges };
+            savePostEdgesById();
+          }
+          if (Array.isArray(data.places)) {
+            placesCache = data.places;
+            savePlaces();
+            renderPlacesList();
+          }
+          showToast(`Imported backup from ${file.name}`);
+        } catch (err) {
+          showToast(`Backup import failed: ${err}`);
+        }
+      });
+      picker.click();
+    }
+  });
+}
 
 function promptDriveFolderUrl() {
   const current = localStorage.getItem(DRIVE_FOLDER_URL_KEY) || '';

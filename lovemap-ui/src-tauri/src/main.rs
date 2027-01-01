@@ -446,6 +446,82 @@ fn export_private_zip_for_drive(
 }
 
 #[tauri::command]
+fn import_private_zip_from_drive(
+    state: State<'_, AppState>,
+    last_dir: Option<String>,
+    drive_url: Option<String>,
+) -> Result<Option<String>, String> {
+    if let Some(url) = drive_url
+        .map(|u| u.trim().to_string())
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+    {
+        let _ = open_external_url(url);
+    }
+
+    let mut dialog = rfd::FileDialog::new()
+        .set_title("Select Private Love Map Backup (.zip) to Import")
+        .add_filter("ZIP archive", &["zip"]);
+    if let Some(dir) = last_dir
+        && !dir.trim().is_empty()
+    {
+        let p = PathBuf::from(dir.trim());
+        if p.exists() {
+            dialog = dialog.set_directory(p);
+        }
+    }
+    let Some(zip_path) = dialog.pick_file() else {
+        return Ok(None);
+    };
+
+    let personal_toml = resolve_personal_pack_path();
+    let packs_dir = personal_toml
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    let file = std::fs::File::open(&zip_path)
+        .map_err(|e| format!("failed to open {}: {e}", zip_path.display()))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|e| format!("invalid zip archive: {e}"))?;
+
+    let mut extracted = 0usize;
+    let mut imported_nodes = 0usize;
+    let mut imported_aliases = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let Some(rel_path) = entry.enclosed_name() else {
+            continue;
+        };
+        if entry.is_dir() {
+            continue;
+        }
+        let dest = packs_dir.join(&rel_path);
+        if let Some(parent) = dest.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut bytes).map_err(|e| e.to_string())?;
+        std::fs::write(&dest, &bytes)
+            .map_err(|e| format!("failed to write {}: {e}", dest.display()))?;
+        extracted += 1;
+
+        if rel_path.file_name().and_then(|n| n.to_str()) == Some("personal.toml")
+            && let Ok(toml_str) = String::from_utf8(bytes)
+            && let Ok(summary) = state.client.import_pack_toml(toml_str)
+        {
+            imported_nodes += summary.nodes_added;
+            imported_aliases += summary.aliases_added;
+        }
+    }
+
+    Ok(Some(format!(
+        "Imported {extracted} file(s) from {} (+{imported_nodes} nodes, +{imported_aliases} aliases)",
+        zip_path.display()
+    )))
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
@@ -537,6 +613,7 @@ fn main() {
             export_pack_toml,
             export_pack_folder,
             export_private_zip_for_drive,
+            import_private_zip_from_drive,
             sync_export_folder,
             save_personal_photo,
             load_personal_photos,
